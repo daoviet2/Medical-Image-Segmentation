@@ -331,12 +331,107 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
     print(f"[Xuất file] Đã lưu CSV tổng hợp vào: {os.path.abspath(output_path)}")
 
 
+def plot_stratified_comparison(
+    stratified: Dict[str, Dict[str, Dict[str, List[float]]]],
+    grouped: Dict[str, Dict[str, Any]],
+    output_path: str,
+):
+    """Vẽ biểu đồ so sánh phân tầng Macro Dice và số lượng tham số giữa U-Net Scratch và U-Net ResNet34."""
+    try:
+        import os
+        import tempfile
+        os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), "matplotlib"))
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("[Cảnh báo] Không tìm thấy matplotlib, bỏ qua bước vẽ biểu đồ so sánh.")
+        return
+
+    categories = ["small", "medium", "large"]
+    cat_labels = ["Small (<5%)", "Medium (5-20%)", "Large (>=20%)"]
+
+    scratch_cats = stratified.get("unet_scratch", {})
+    resnet_cats = stratified.get("unet_resnet34", {})
+
+    s_means = [
+        calculate_mean_std(scratch_cats.get(c, {}).get("dice", []))[0]
+        for c in categories
+    ]
+    r_means = [
+        calculate_mean_std(resnet_cats.get(c, {}).get("dice", []))[0]
+        for c in categories
+    ]
+
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5))
+
+    # Biểu đồ 1: Macro Dice theo phân tầng kích thước polyp
+    x = [0, 1, 2]
+    width = 0.35
+    x_s = [i - width / 2 for i in x]
+    x_r = [i + width / 2 for i in x]
+
+    axes[0].bar(x_s, s_means, width, label="U-Net Scratch", color="#1f77b4", alpha=0.85)
+    axes[0].bar(x_r, r_means, width, label="U-Net ResNet34", color="#2ca02c", alpha=0.85)
+    axes[0].set_title("Macro Dice Theo Phân Tầng Kích Thước Polyp", fontsize=12, fontweight="bold")
+    axes[0].set_xticks(x)
+    axes[0].set_xticklabels(cat_labels, fontsize=10)
+    axes[0].set_ylabel("Dice Trung Bình", fontsize=11)
+    axes[0].set_ylim(0, 1.05)
+    axes[0].legend(fontsize=10)
+    axes[0].grid(True, axis="y", alpha=0.3)
+
+    for i in range(len(x)):
+        axes[0].text(x_s[i], s_means[i] + 0.02, f"{s_means[i]:.3f}", ha="center", fontsize=9, fontweight="bold")
+        axes[0].text(x_r[i], r_means[i] + 0.02, f"{r_means[i]:.3f}", ha="center", fontsize=9, fontweight="bold")
+
+    # Biểu đồ 2: So sánh số tham số mô hình (Triệu tham số - M)
+    scratch_param = 31.04
+    resnet_param = 24.44
+    for k, v in grouped.items():
+        if v.get("model") == "unet_scratch" and v.get("n_params"):
+            try:
+                scratch_param = round(float(v["n_params"]) / 1e6, 2)
+            except Exception:
+                pass
+        elif v.get("model") == "unet_resnet34" and v.get("n_params"):
+            try:
+                resnet_param = round(float(v["n_params"]) / 1e6, 2)
+            except Exception:
+                pass
+
+    models = ["U-Net Scratch", "U-Net ResNet34"]
+    params_m = [scratch_param, resnet_param]
+    axes[1].bar(models, params_m, color=["#1f77b4", "#ff7f0e"], width=0.45, alpha=0.85)
+    axes[1].set_title("So Sánh Số Tham Số Mô Hình (Triệu Tham Số)", fontsize=12, fontweight="bold")
+    axes[1].set_ylabel("Tham Số (Triệu - M)", fontsize=11)
+    axes[1].set_ylim(0, 36)
+    axes[1].grid(True, axis="y", alpha=0.3)
+    for i, v in enumerate(params_m):
+        axes[1].text(i, v + 0.8, f"{v:.2f}M", ha="center", fontsize=10, fontweight="bold")
+
+    plt.tight_layout()
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    plt.savefig(output_path, dpi=200, bbox_inches="tight")
+
+    # Lưu thêm vào thư mục outputs/ trực tiếp
+    alt_path = os.path.join(os.path.dirname(os.path.dirname(output_path)), "comparison_scratch_vs_resnet34.png")
+    try:
+        if os.path.abspath(alt_path) != os.path.abspath(output_path):
+            plt.savefig(alt_path, dpi=200, bbox_inches="tight")
+    except Exception:
+        pass
+
+    plt.close()
+    print(f"[Xuất file] Đã lưu Biểu đồ so sánh vào: {os.path.abspath(output_path)}")
+    print(f"[Xuất file] Đã cập nhật Biểu đồ đối chiếu: {os.path.abspath(alt_path)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Tổng hợp kết quả thí nghiệm qua các seed.")
     parser.add_argument("--results-csv", type=str, default="outputs/results.csv", help="Đường dẫn outputs/results.csv")
     parser.add_argument("--pred-dir", type=str, default="outputs/predictions", help="Thư mục chứa per-image CSV")
     parser.add_argument("--output-md", type=str, default="outputs/aggregate_report.md", help="Đường dẫn xuất file Markdown")
     parser.add_argument("--output-csv", type=str, default="outputs/aggregate_summary.csv", help="Đường dẫn xuất file CSV")
+    parser.add_argument("--output-plot", type=str, default="outputs/predictions/scratch_vs_resnet34_stratified_comparison.png", help="Đường dẫn xuất biểu đồ so sánh")
 
     args = parser.parse_args()
 
@@ -377,6 +472,10 @@ def main():
     print(f"[Xuất file] Đã lưu Báo cáo Markdown vào: {os.path.abspath(args.output_md)}")
 
     export_aggregate_csv(grouped, args.output_csv)
+
+    # 4. Vẽ và lưu biểu đồ so sánh (nếu có dữ liệu phân tầng)
+    if stratified:
+        plot_stratified_comparison(stratified, grouped, args.output_plot)
 
 
 if __name__ == "__main__":
