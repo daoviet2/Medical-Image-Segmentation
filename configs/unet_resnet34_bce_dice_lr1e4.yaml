@@ -1,0 +1,27 @@
+# Thí nghiệm Hyperparameter Tuning: U-Net ResNet34 Pretrained với lr=1e-4
+# Kế thừa toàn bộ cấu hình chuẩn từ configs/base.yaml
+_base_: base.yaml
+
+model:
+  name: "unet_resnet34"
+  encoder_name: "resnet34"
+  encoder_weights: "imagenet"
+  encoder_pretrained: true
+  num_classes: 1
+  in_channels: 3
+
+train:
+  optimizer: "adamw"
+  lr: 0.0001
+  weight_decay: 0.0001
+  loss: "bce_dice"
+  loss_params:
+    bce_weight: 1.0
+    dice_weight: 1.0
+    smooth: 1.0
+  epochs: 50
+  scheduler: "cosine"
+  warmup_epochs: 3
+  min_lr: 0.00001
+  early_stopping_patience: 10
+  amp: true

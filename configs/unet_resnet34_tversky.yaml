@@ -1,0 +1,27 @@
+# Thí nghiệm So sánh Loss: U-Net ResNet34 Pretrained với Tversky Loss
+# Kế thừa toàn bộ cấu hình chuẩn từ configs/base.yaml
+_base_: base.yaml
+
+model:
+  name: "unet_resnet34"
+  encoder_name: "resnet34"
+  encoder_weights: "imagenet"
+  encoder_pretrained: true
+  num_classes: 1
+  in_channels: 3
+
+train:
+  optimizer: "adamw"
+  lr: 0.0003
+  weight_decay: 0.0001
+  loss: "tversky"
+  loss_params:
+    alpha: 0.3
+    beta: 0.7
+    smooth: 1.0
+  epochs: 50
+  scheduler: "cosine"
+  warmup_epochs: 3
+  min_lr: 0.00001
+  early_stopping_patience: 10
+  amp: true
