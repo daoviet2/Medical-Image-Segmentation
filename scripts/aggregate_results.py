@@ -73,13 +73,15 @@ def group_results_by_model(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, An
         loss = r.get("loss", "bce_dice")
         pretrained = r.get("encoder_pretrained", "False")
         img_size = r.get("image_size", "256")
-        group_key = f"{model}_{loss}_pre{pretrained}_{img_size}"
+        use_aug = r.get("use_augmentation", "True")
+        group_key = f"{model}_{loss}_pre{pretrained}_aug{use_aug}_{img_size}"
 
         g = grouped[group_key]
         g["model"] = model
         g["loss"] = loss
         g["encoder_pretrained"] = pretrained
         g["image_size"] = img_size
+        g["use_augmentation"] = use_aug
         if g["n_params"] is None and r.get("n_params"):
             try:
                 g["n_params"] = int(r["n_params"])
@@ -131,13 +133,14 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
     csv_files = glob.glob(os.path.join(pred_dir, "*_val_per_image.csv"))
     for file_path in csv_files:
         filename = os.path.basename(file_path)
+        is_noaug = "_noaug" in filename
         # Suy ra loại mô hình từ tiền tố file name
         if "unet_scratch" in filename:
-            m_key = "unet_scratch"
+            m_key = "unet_scratch_noaug" if is_noaug else "unet_scratch"
         elif "unet_resnet34" in filename:
-            m_key = "unet_resnet34"
+            m_key = "unet_resnet34_noaug" if is_noaug else "unet_resnet34"
         elif "segformer" in filename:
-            m_key = "segformer"
+            m_key = "segformer_noaug" if is_noaug else "segformer"
         elif "sam" in filename:
             m_key = "sam"
         else:
@@ -164,6 +167,7 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
     headers = [
         "Mô hình",
         "Pretrained",
+        "Augmentation",
         "Loss",
         "Số Seed",
         "Tham số",
@@ -174,7 +178,7 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
     ]
     lines = [
         "| " + " | ".join(headers) + " |",
-        "| " + " | ".join([":---", ":---:", ":---:", ":---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
+        "| " + " | ".join([":---", ":---:", ":---:", ":---:", ":---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
     ]
 
     for key, data in grouped.items():
@@ -187,6 +191,7 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
 
         n_params_str = f"{data['n_params']:,}" if isinstance(data["n_params"], int) else str(data["n_params"])
         pretrained_badge = "✅ Có (ImageNet)" if str(data["encoder_pretrained"]).lower() == "true" else "❌ Không (Scratch)"
+        aug_badge = "✅ Bật" if str(data.get("use_augmentation", "True")).lower() == "true" else "❌ Tắt (NoAug)"
 
         if n_seeds > 1:
             dice_str = f"**{dice_m:.4f} ± {dice_s:.4f}**"
@@ -198,6 +203,7 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
         row = [
             f"`{data['model']}`",
             pretrained_badge,
+            aug_badge,
             f"`{data['loss']}`",
             f"{n_seeds} ({', '.join(map(str, data['seeds']))})",
             n_params_str,
@@ -207,6 +213,64 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
             f"{infer_m:.1f} ms (~{fps} FPS)",
         ]
         lines.append("| " + " | ".join(row) + " |")
+
+    return "\n".join(lines)
+
+
+def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
+    """Tạo Bảng Ablation Study: So sánh đối đầu giữa Có và Không có Data Augmentation."""
+    headers = [
+        "Kiến trúc",
+        "Có Augmentation (Dice)",
+        "Tắt Augmentation (Dice)",
+        "Δ Dice",
+        "Có Aug (IoU)",
+        "Tắt Aug (IoU)",
+        "Δ IoU",
+    ]
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join([":---", "---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
+    ]
+
+    # Tìm các cặp (model, loss) có cả aug=True và aug=False
+    models_checked = ["unet_scratch", "unet_resnet34", "segformer_b0"]
+    has_ablation_data = False
+
+    for m in models_checked:
+        # Lọc cấu hình aug và noaug cho loss bce_dice
+        aug_data = None
+        noaug_data = None
+        for k, v in grouped.items():
+            if v["model"] == m and v["loss"] == "bce_dice":
+                if str(v.get("use_augmentation", "True")).lower() == "true":
+                    aug_data = v
+                else:
+                    noaug_data = v
+
+        if aug_data and noaug_data:
+            has_ablation_data = True
+            aug_d_m, aug_d_s = calculate_mean_std(aug_data["dice_scores"])
+            noaug_d_m, noaug_d_s = calculate_mean_std(noaug_data["dice_scores"])
+            aug_i_m, aug_i_s = calculate_mean_std(aug_data["iou_scores"])
+            noaug_i_m, noaug_i_s = calculate_mean_std(noaug_data["iou_scores"])
+
+            delta_d = aug_d_m - noaug_d_m
+            delta_i = aug_i_m - noaug_i_m
+
+            row = [
+                f"`{m}`",
+                f"{aug_d_m:.4f} ± {aug_d_s:.4f}",
+                f"{noaug_d_m:.4f} ± {noaug_d_s:.4f}",
+                f"**{delta_d:+.4f}** ({delta_d*100:+.2f}%)",
+                f"{aug_i_m:.4f} ± {aug_i_s:.4f}",
+                f"{noaug_i_m:.4f} ± {noaug_i_s:.4f}",
+                f"**{delta_i:+.4f}** ({delta_i*100:+.2f}%)",
+            ]
+            lines.append("| " + " | ".join(row) + " |")
+
+    if not has_ablation_data:
+        return "_(Chưa có đủ kết quả cả 2 chế độ Augmentation và NoAug trong results.csv)_"
 
     return "\n".join(lines)
 
@@ -289,6 +353,7 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
         "model",
         "loss",
         "encoder_pretrained",
+        "use_augmentation",
         "image_size",
         "n_seeds",
         "seeds",
@@ -316,6 +381,7 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
                 "model": data["model"],
                 "loss": data["loss"],
                 "encoder_pretrained": data["encoder_pretrained"],
+                "use_augmentation": data.get("use_augmentation", "True"),
                 "image_size": data["image_size"],
                 "n_seeds": len(data["seeds"]),
                 "seeds": ";".join(map(str, data["seeds"])),
@@ -448,6 +514,7 @@ def main():
     table1 = format_table_1(grouped)
     table2 = format_table_2(stratified) if stratified else "_(Chưa có file per-image CSV nào trong outputs/predictions)_"
     table3 = format_table_3(grouped)
+    table4 = format_table_ablation_aug(grouped)
 
     report_content = f"""# Báo Cáo Tổng Hợp Kết Quả Thí Nghiệm (Across Seeds)
 
@@ -459,6 +526,9 @@ def main():
 
 ### 3. Tốc Độ Hội Tụ & Đường Link Weights & Biases
 {table3}
+
+### 4. Ablation Study: Đánh Giá Ảnh Hưởng Của Data Augmentation
+{table4}
 """
 
     print("=" * 80)
