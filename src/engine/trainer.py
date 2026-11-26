@@ -212,8 +212,16 @@ class Trainer:
             raise ValueError("train_loader và val_loader bắt buộc phải được cung cấp trước khi gọi fit().")
 
         patience_counter = 0
+        last_epoch = self.start_epoch - 1
+
+        if self.start_epoch > self.epochs:
+            print(
+                f"[Thông báo] Checkpoint đã hoàn thành đến epoch {last_epoch}/{self.epochs}. "
+                "Không cần huấn luyện thêm."
+            )
 
         for epoch in range(self.start_epoch, self.epochs + 1):
+            last_epoch = epoch
             t0 = time.time()
 
             # 1. Huấn luyện 1 epoch
@@ -314,7 +322,7 @@ class Trainer:
             "run_name": self.run_name,
             "best_epoch": self.best_epoch,
             "best_val_dice": self.best_val_dice,
-            "last_epoch": epoch,
+            "last_epoch": last_epoch,
             "checkpoint_dir": os.path.join(self.checkpoint_dir, self.run_name),
             "best_checkpoint": os.path.join(self.checkpoint_dir, self.run_name, "best.pth"),
             "last_checkpoint": os.path.join(self.checkpoint_dir, self.run_name, "last.pth"),

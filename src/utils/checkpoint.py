@@ -66,7 +66,11 @@ def load_checkpoint(
     if not os.path.exists(filepath):
         raise FileNotFoundError(f"Không tìm thấy file checkpoint: '{filepath}'")
 
-    checkpoint = torch.load(filepath, map_location=device)
+    try:
+        checkpoint = torch.load(filepath, map_location=device, weights_only=False)
+    except TypeError:
+        # Fallback cho các phiên bản PyTorch cũ chưa có tham số weights_only
+        checkpoint = torch.load(filepath, map_location=device)
 
     # 1. Nạp trọng số mô hình
     if model is not None:
@@ -88,14 +92,14 @@ def load_checkpoint(
             print(f"[Cảnh báo] Không thể nạp optimizer_state: {e}")
 
     # 3. Nạp trạng thái scheduler
-    if scheduler is not None and "scheduler_state" in checkpoint:
+    if scheduler is not None and checkpoint.get("scheduler_state") is not None:
         try:
             scheduler.load_state_dict(checkpoint["scheduler_state"])
         except Exception as e:
             print(f"[Cảnh báo] Không thể nạp scheduler_state: {e}")
 
     # 4. Nạp trạng thái GradScaler
-    if scaler is not None and "scaler_state" in checkpoint:
+    if scaler is not None and checkpoint.get("scaler_state") is not None:
         try:
             scaler.load_state_dict(checkpoint["scaler_state"])
         except Exception as e:

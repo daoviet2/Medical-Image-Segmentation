@@ -1,0 +1,7 @@
+# Thí nghiệm Ablation Loss: SegFormer MiT-B2 với SoftDice Loss thuần túy
+_base_: segformer_b2_bce_dice.yaml
+
+train:
+  loss: "dice"
+  loss_params:
+    smooth: 1.0

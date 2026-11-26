@@ -88,6 +88,7 @@ def main():
 
     models_to_test = [
         {"name": "unet_scratch", "type": "CNN", "cfg": {"model": {"name": "unet_scratch"}}},
+        {"name": "unet_resnet34", "type": "CNN (Pretrained)", "cfg": {"model": {"name": "unet_resnet34", "encoder_pretrained": False}}},
         {"name": "segformer_b0", "type": "Transformer", "cfg": {"model": {"name": "segformer_b0", "encoder_pretrained": False}}},
         {"name": "segformer_b2", "type": "Transformer", "cfg": {"model": {"name": "segformer_b2", "encoder_pretrained": False}}},
     ]
@@ -117,7 +118,8 @@ def main():
     print("=" * 70)
     print(df.to_markdown(index=False) if hasattr(df, "to_markdown") else df)
 
-    os.makedirs(os.path.dirname(args.output_csv), exist_ok=True)
+    out_dir = os.path.dirname(os.path.abspath(args.output_csv))
+    os.makedirs(out_dir, exist_ok=True)
     df.to_csv(args.output_csv, index=False, encoding="utf-8")
     print(f"\n[OK] Đã lưu bảng kết quả vào: {args.output_csv}")
 

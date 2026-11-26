@@ -1,0 +1,5 @@
+# Thí nghiệm Hyperparameter Tuning: SegFormer MiT-B2 với lr=1e-4 (so với mặc định 6e-5)
+_base_: segformer_b2_bce_dice.yaml
+
+train:
+  lr: 0.0001
