@@ -134,11 +134,25 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
     for file_path in csv_files:
         filename = os.path.basename(file_path)
         is_noaug = "_noaug" in filename
-        # Suy ra loại mô hình từ tiền tố file name
+        # Suy ra loại mô hình và hàm loss từ tiền tố file name
         if "unet_scratch" in filename:
-            m_key = "unet_scratch_noaug" if is_noaug else "unet_scratch"
+            if "_focal_" in filename:
+                m_key = "unet_scratch_focal_noaug" if is_noaug else "unet_scratch_focal"
+            elif "_tversky_" in filename:
+                m_key = "unet_scratch_tversky_noaug" if is_noaug else "unet_scratch_tversky"
+            elif "_dice_s" in filename and "_bce_dice_" not in filename:
+                m_key = "unet_scratch_dice_noaug" if is_noaug else "unet_scratch_dice"
+            else:
+                m_key = "unet_scratch_noaug" if is_noaug else "unet_scratch"
         elif "unet_resnet34" in filename:
-            m_key = "unet_resnet34_noaug" if is_noaug else "unet_resnet34"
+            if "_focal_" in filename:
+                m_key = "unet_resnet34_focal_noaug" if is_noaug else "unet_resnet34_focal"
+            elif "_tversky_" in filename:
+                m_key = "unet_resnet34_tversky_noaug" if is_noaug else "unet_resnet34_tversky"
+            elif "_dice_s" in filename and "_bce_dice_" not in filename:
+                m_key = "unet_resnet34_dice_noaug" if is_noaug else "unet_resnet34_dice"
+            else:
+                m_key = "unet_resnet34_noaug" if is_noaug else "unet_resnet34"
         elif "segformer" in filename:
             m_key = "segformer_noaug" if is_noaug else "segformer"
         elif "sam" in filename:
@@ -319,28 +333,113 @@ def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
     headers = [
         "Mô hình",
         "Pretrained",
+        "Augmentation",
+        "Loss",
         "Best Epoch (Mean ± Std)",
         "Tổng Epoch Huấn Luyện",
         "Link Weights & Biases",
     ]
     lines = [
         "| " + " | ".join(headers) + " |",
-        "| " + " | ".join([":---", ":---:", "---:", "---:", ":---"]) + " |",
+        "| " + " | ".join([":---", ":---:", ":---:", ":---:", "---:", "---:", ":---"]) + " |",
     ]
 
     for key, data in grouped.items():
         best_m, best_s = calculate_mean_std(data["best_epochs"])
         epochs_m, _ = calculate_mean_std(data["epochs_run"])
         pretrained_badge = "Có" if str(data["encoder_pretrained"]).lower() == "true" else "Không"
+        aug_badge = "✅ Bật" if str(data.get("use_augmentation", "True")).lower() == "true" else "❌ Tắt (NoAug)"
         wb_links = ", ".join([f"[Run]({url})" for url in data["wandb_urls"] if url]) or "N/A"
 
         best_str = f"Epoch {best_m:.1f} ± {best_s:.1f}" if len(data["best_epochs"]) > 1 else f"Epoch {int(best_m)}"
         row = [
             f"`{data['model']}`",
             pretrained_badge,
+            aug_badge,
+            f"`{data['loss']}`",
             best_str,
             f"{epochs_m:.0f} epochs",
             wb_links,
+        ]
+        lines.append("| " + " | ".join(row) + " |")
+
+    return "\n".join(lines)
+
+
+def format_table_loss_comparison(
+    grouped: Dict[str, Dict[str, Any]],
+    stratified: Dict[str, Dict[str, Dict[str, List[float]]]],
+) -> str:
+    """Tạo Bảng 5: So sánh đối đầu 4 hàm Loss (bce_dice, focal, tversky, dice) trên U-Net ResNet34 Pretrained."""
+    headers = [
+        "Hàm Mất Mát (Loss)",
+        "Số Seed",
+        "Val Macro Dice (Mean ± Std)",
+        "Δ Dice (vs BCE+Dice)",
+        "Val Macro IoU (Mean ± Std)",
+        "Small Dice (<5%)",
+        "Medium Dice (5-20%)",
+        "Large Dice (≥20%)",
+    ]
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join([":---", ":---:", "---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
+    ]
+
+    loss_order = ["bce_dice", "focal", "tversky", "dice"]
+    strat_key_map = {
+        "bce_dice": "unet_resnet34",
+        "focal": "unet_resnet34_focal",
+        "tversky": "unet_resnet34_tversky",
+        "dice": "unet_resnet34_dice",
+    }
+
+    # Tìm baseline bce_dice của unet_resnet34 (use_augmentation=True)
+    base_dice = None
+    loss_records = {}
+    for k, v in grouped.items():
+        if v["model"] == "unet_resnet34" and str(v.get("use_augmentation", "True")).lower() == "true":
+            l_name = v["loss"]
+            loss_records[l_name] = v
+            if l_name == "bce_dice" and v["dice_scores"]:
+                base_dice, _ = calculate_mean_std(v["dice_scores"])
+
+    if len(loss_records) <= 1:
+        return "_(Chưa có kết quả của các hàm loss bổ sung focal, tversky, dice trong results.csv)_"
+
+    for l_name in loss_order:
+        if l_name not in loss_records:
+            continue
+        data = loss_records[l_name]
+        n_seeds = len(data["seeds"])
+        d_m, d_s = calculate_mean_std(data["dice_scores"])
+        i_m, i_s = calculate_mean_std(data["iou_scores"])
+
+        if l_name == "bce_dice" or base_dice is None:
+            delta_str = "Mốc (Baseline)"
+        else:
+            diff = d_m - base_dice
+            delta_str = f"**{diff:+.4f}** ({diff*100:+.2f}%)"
+
+        s_key = strat_key_map.get(l_name, f"unet_resnet34_{l_name}")
+        cats = stratified.get(s_key, {})
+        sm_m, sm_s = calculate_mean_std(cats.get("small", {}).get("dice", []))
+        md_m, md_s = calculate_mean_std(cats.get("medium", {}).get("dice", []))
+        lg_m, lg_s = calculate_mean_std(cats.get("large", {}).get("dice", []))
+
+        sm_str = f"{sm_m:.4f} ± {sm_s:.4f}" if cats.get("small", {}).get("dice") else "N/A"
+        md_str = f"{md_m:.4f} ± {md_s:.4f}" if cats.get("medium", {}).get("dice") else "N/A"
+        lg_str = f"{lg_m:.4f} ± {lg_s:.4f}" if cats.get("large", {}).get("dice") else "N/A"
+
+        row = [
+            f"`{l_name}`",
+            f"{n_seeds} ({', '.join(map(str, data['seeds']))})",
+            f"**{d_m:.4f} ± {d_s:.4f}**",
+            delta_str,
+            f"**{i_m:.4f} ± {i_s:.4f}**",
+            sm_str,
+            md_str,
+            lg_str,
         ]
         lines.append("| " + " | ".join(row) + " |")
 
@@ -515,6 +614,7 @@ def main():
     table2 = format_table_2(stratified) if stratified else "_(Chưa có file per-image CSV nào trong outputs/predictions)_"
     table3 = format_table_3(grouped)
     table4 = format_table_ablation_aug(grouped)
+    table5 = format_table_loss_comparison(grouped, stratified)
 
     report_content = f"""# Báo Cáo Tổng Hợp Kết Quả Thí Nghiệm (Across Seeds)
 
@@ -529,6 +629,9 @@ def main():
 
 ### 4. Ablation Study: Đánh Giá Ảnh Hưởng Của Data Augmentation
 {table4}
+
+### 5. So Sánh 4 Hàm Mất Mát (Loss Comparison) Trên U-Net ResNet34 Pretrained
+{table5}
 """
 
     print("=" * 80)
