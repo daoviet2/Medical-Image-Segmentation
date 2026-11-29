@@ -1,0 +1,3 @@
+_base_: unet_resnet34_bce_dice.yaml
+train:
+  scheduler: plateau

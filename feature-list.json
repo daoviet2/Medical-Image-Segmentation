@@ -1,0 +1,521 @@
+{
+  "project": "Đề tài 2: Phân đoạn ảnh y tế (Kvasir-SEG) - So sánh U-Net và SegFormer",
+  "owner": "Thành viên 1 (TV1) - Phụ trách CNN (U-Net) & Pipeline chung",
+  "milestone": "Tuần 4: Thí nghiệm đầy đủ Ablation Augmentation, Loss & Siêu tham số CNN (Tuần 1: 6/6 completed; Tuần 2: 7/7 completed; Tuần 3: 4/4 completed; Tuần 4: 3/5 completed)",
+  "milestone_history": [
+    {
+      "week": 1,
+      "name": "Chuẩn bị hạ tầng, Dữ liệu, DataLoader & Proposal (<= 2 trang)",
+      "features": [
+        "feat-001",
+        "feat-002",
+        "feat-003",
+        "feat-004",
+        "feat-005",
+        "feat-006"
+      ],
+      "status": "completed"
+    },
+    {
+      "week": 2,
+      "name": "Baseline U-Net từ đầu & Pipeline Train/Eval dùng chung",
+      "features": [
+        "feat-007",
+        "feat-008",
+        "feat-009",
+        "feat-010",
+        "feat-011",
+        "feat-012",
+        "feat-013"
+      ],
+      "status": "completed",
+      "deliverable": "Baseline U-Net sơ bộ (BCE+Dice) chạy trên pipeline chung; code train/eval dùng chung cho TV2 (SegFormer) và TV3 (Loss, SAM)",
+      "hard_deadline": "Hết Tuần 2 phải có U-Net baseline chạy trên pipeline chung (mục 3 kế hoạch đề tài)"
+    },
+    {
+      "week": 3,
+      "name": "U-Net Pretrained ResNet34 & Huấn luyện đầy đủ 3 seed cho cả 2 biến thể CNN",
+      "features": [
+        "feat-014",
+        "feat-015",
+        "feat-016",
+        "feat-017"
+      ],
+      "status": "completed",
+      "deliverable": "Kết quả 2 mô hình CNN (U-Net scratch & U-Net ResNet34) đầy đủ mean ± std trên 3 seed; bảng so sánh ảnh hưởng của Pretraining",
+      "hard_deadline": "Hết Tuần 3 phải có kết quả của ít nhất 2 mô hình trên cùng một dữ liệu (mục 3 kế hoạch đề tài)"
+    },
+    {
+      "week": 4,
+      "name": "Thí nghiệm đầy đủ: Ablation Augmentation, So sánh Loss (4 loss × 2 CNN), Tinh chỉnh siêu tham số & Bảng CNN hoàn chỉnh",
+      "features": [
+        "feat-018",
+        "feat-019",
+        "feat-020",
+        "feat-021",
+        "feat-022"
+      ],
+      "status": "pending",
+      "deliverable": "Bảng kết quả CNN hoàn chỉnh: ablation augmentation (bật/tắt), so sánh 4 loss × 2 mô hình CNN tốt nhất, tinh chỉnh siêu tham số (lr, batch_size, scheduler), tổng hợp bảng Tuần 4 mean ± std đầy đủ cho báo cáo cuối",
+      "hard_deadline": "Hết Tuần 4 phải xong toàn bộ thí nghiệm (mục 3 kế hoạch đề tài)"
+    }
+  ],
+  "features": [
+    {
+      "id": "feat-001",
+      "name": "Khởi tạo Cấu trúc Repo Git, Môi trường & Hệ thống Config",
+      "description": "Thiết lập cây thư mục chuẩn cho 3 thành viên (configs/, splits/, src/datasets/, src/models/, src/losses/, src/engine/, src/utils/, scripts/, notebooks/), cấu hình .gitignore (bỏ qua thư mục Kvasir-SEG/ nặng), requirements.txt, file cấu hình trung tâm configs/base.yaml (trỏ data_root='./Kvasir-SEG', quản lý seed=42, image_size=256/352, batch_size, use_augmentation) và module cố định ngẫu nhiên src/utils/seed.py.",
+      "dependencies": [],
+      "status": "completed",
+      "evidence": "Đã tạo cấu trúc cây thư mục chuẩn (configs/, splits/, src/datasets/, src/models/, src/losses/, src/engine/, src/utils/, scripts/, notebooks/), cấu hình .gitignore (bỏ qua Kvasir-SEG/), requirements.txt, configs/base.yaml, src/utils/seed.py, src/utils/config.py; kiểm thử nạp config và cố định seed thành công; khởi tạo git repository."
+    },
+    {
+      "id": "feat-002",
+      "name": "Kiểm tra Toàn vẹn Kvasir-SEG Có sẵn & Chia tập Cố định 80/10/10",
+      "description": "Viết scripts/prepare_splits.py kiểm tra thư mục dữ liệu có sẵn Kvasir-SEG (images/, masks/, kavsir_bboxes.json; hỗ trợ fallback tải tự động nếu chạy trên Colab chưa có data), đối chiếu khớp 1-1 đủ 1000 cặp ảnh-mask, kiểm tra kích thước & mã băm chống trùng lặp. Tính tỉ lệ diện tích polyp (polyp_ratio) và số lượng polyp mỗi ảnh (từ kavsir_bboxes.json), phân tầng kích thước (small, medium, large) và chia Stratified Split 80/10/10 (800 train / 100 val / 100 test) với seed=42 cố định, lưu cứng ra splits/train.txt, splits/val.txt, splits/test.txt và splits/metadata.csv.",
+      "dependencies": [
+        "feat-001"
+      ],
+      "status": "completed",
+      "evidence": "Đã tạo scripts/prepare_splits.py; xác nhận 1000 cặp ảnh-mask khớp 1-1 hoàn hảo; 1000 ảnh đạt 100% MD5 hash duy nhất không trùng lặp; phân tầng kích thước polyp (small: 20%, medium: 53.4%, large: 26.6%); chia tập Stratified 80/10/10 với seed=42 bảo toàn nguyên vẹn tỷ lệ phân phối, xuất thành công splits/train.txt (800), splits/val.txt (100), splits/test.txt (100) và splits/metadata.csv (1000 mẫu)."
+    },
+    {
+      "id": "feat-003",
+      "name": "Pipeline Tiền xử lý & Augmentation Đồng bộ (transforms.py)",
+      "description": "Cài đặt src/datasets/transforms.py bằng thư viện Albumentations: Resize ảnh về 256x256 (hoặc 352x352) với nội suy INTER_LINEAR cho ảnh và bắt buộc INTER_NEAREST cho mask; chuẩn hóa theo mean/std của ImageNet; xây dựng augmentation cho tập train (HorizontalFlip, VerticalFlip, Affine xoay/scale nhẹ, ColorJitter nhẹ giữ màu niêm mạc nội soi) kèm cờ use_augmentation để bật/tắt phục vụ Ablation Study ở Tuần 4.",
+      "dependencies": [
+        "feat-001"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt src/datasets/transforms.py bằng Albumentations với các hàm get_train_transforms, get_val_transforms, get_test_transforms, denormalize_image; hỗ trợ cờ use_augmentation cho Ablation Study, nội suy INTER_LINEAR cho ảnh và INTER_NEAREST cho mask; ColorJitter nhẹ (hue<=0.02) bảo toàn sắc tố polyp; vượt qua 100% assert kiểm thử tự động."
+    },
+    {
+      "id": "feat-004",
+      "name": "Xây dựng KvasirSegDataset, DataLoader & Script Kiểm thử Hiển thị",
+      "description": "Cài đặt KvasirSegDataset trong src/datasets/kvasir.py: đọc ảnh RGB và mask grayscale, khử nhiễu nén JPEG ở biên mask bằng ngưỡng cứng (mask > 127) để đảm bảo tensor mask chỉ gồm {0.0, 1.0} với shape [1, H, W], trả về dict chuẩn hóa {'image', 'mask', 'id', 'orig_size'} dùng chung cho U-Net, SegFormer và SAM. Viết src/utils/vis.py và scripts/sanity_check_data.py kiểm tra tự động bằng assert và xuất hình trực quan hóa (Ảnh đã denormalize | Mask | Overlay).",
+      "dependencies": [
+        "feat-002",
+        "feat-003"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt KvasirSegDataset, build_dataloader, get_dataloaders trong src/datasets/kvasir.py và module trực quan hóa src/utils/vis.py; viết và chạy thành công scripts/sanity_check_data.py kiểm tra 800 train / 100 val / 100 test, xác nhận shape ảnh [B, 3, 256, 256], mask [B, 1, 256, 256] thuộc {0.0, 1.0}, tự động trích xuất BBox cho SAM và xuất ảnh outputs/sanity_check_batch.png đạt 100% assertions."
+    },
+    {
+      "id": "feat-005",
+      "name": "Chạy thử và Xác nhận Môi trường Kaggle / Colab",
+      "description": "Tạo notebook notebooks/kaggle_setup.ipynb cấu hình tự động đường dẫn dữ liệu trên Kaggle (/kaggle/input/... hoặc tải tự động về /kaggle/working), kiểm tra GPU (T4 x2 / P100) và thư viện (PyTorch, Albumentations, segmentation_models_pytorch, transformers), chạy thử DataLoader và hiển thị trực quan batch ảnh + mask cho cả nhóm.",
+      "dependencies": [
+        "feat-004"
+      ],
+      "status": "completed",
+      "evidence": "Đã chuyển đổi và chuẩn hóa thành notebooks/kaggle_setup.ipynb dùng chung cho cả 3 thành viên trên Kaggle Notebooks (GPU T4 x2 / P100): tự động dò tìm dữ liệu tại /kaggle/input (hoặc tải tự động từ Simula nếu chưa gắn Input), đồng bộ repo vào /kaggle/working/DL-Group7, xác thực split 80/10/10, chạy sanity check 100% assertions và hiển thị trực quan lưới ảnh 3 cột inline."
+    },
+    {
+      "id": "feat-006",
+      "name": "Đọc Bài báo U-Net Gốc & Soạn thảo Phần Proposal của TV1",
+      "description": "Đọc và tóm tắt bài báo 'U-Net: Convolutional Networks for Biomedical Image Segmentation' (Ronneberger et al., 2015), phân tích kiến trúc Encoder-Decoder, Skip Connections và những tinh chỉnh cần thiết khi cài đặt thực tế (padded conv, BatchNorm). Viết phần Proposal của TV1 (mô tả dữ liệu Kvasir-SEG, quy trình chia tập 80/10/10, định nghĩa metric Dice & IoU) theo chuẩn ACL.",
+      "dependencies": [
+        "feat-004"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành ghi chú phân tích chuyên sâu bài báo U-Net gốc kèm sơ đồ tensor & bảng tham số (31.04M params) cho Tuần 2 tại docs/unet_paper_notes.md; đã soạn thảo hoàn chỉnh Mục 3 Proposal của TV1 (Dữ liệu Kvasir-SEG với thống kê thực nghiệm từ splits/metadata.csv, Stratified Split 80/10/10, tiền xử lý khử nhiễu JPEG mask, công thức Macro Dice & IoU trên 3 seed) kèm mã LaTeX chuẩn ACL (Việt/Anh) và BibTeX tại docs/proposal_tv1_data_metrics.md."
+    },
+    {
+      "id": "feat-007",
+      "week": 2,
+      "name": "Cài đặt U-Net từ đầu (Encoder, Decoder, Skip Connection, Transposed Convolution) & Model Registry",
+      "description": "Viết src/models/unet.py theo đúng thiết kế trong docs/unet_paper_notes.md: khối DoubleConv (Conv3x3 padding=1, bias=False -> BatchNorm2d -> ReLU) x 2; Encoder 4 bậc (64 -> 128 -> 256 -> 512) với MaxPool2d(2x2), bottleneck 1024; Decoder 4 bậc dùng ConvTranspose2d(kernel=2, stride=2) phóng đại x2, skip connection ghép kênh torch.cat([skip, up], dim=1) rồi DoubleConv; tầng đầu ra Conv1x1 cho 1 kênh raw logit [B, 1, H, W]; khởi tạo Kaiming (fan_out, relu); tham số hóa features để giảm xuống (32, 64, 128, 256) khi thiếu VRAM; pad tự động khi H, W không chia hết cho 16. Viết src/models/__init__.py với MODEL_REGISTRY, decorator register_model và build_model(config) đọc config['model']['name'] (đăng ký 'unet_scratch'), chốt giao diện chung cho mọi mô hình: model(image[B,3,H,W]) -> logits[B,1,H,W] (chưa sigmoid, cùng H, W với ảnh vào) để TV2 đăng ký wrapper SegFormer và TV1 đăng ký 'unet_resnet34' ở Tuần 3 mà không sửa trainer.",
+      "dependencies": [
+        "feat-006"
+      ],
+      "acceptance_criteria": [
+        "Forward ảnh ngẫu nhiên [2, 3, 256, 256] -> logits [2, 1, 256, 256]; [2, 3, 352, 352] -> [2, 1, 352, 352]; ảnh lẻ [1, 3, 250, 250] vẫn ra [1, 1, 250, 250]",
+        "count_parameters(UNet()) == 31,037,633 (khớp thiết kế 31.04M); features=(32, 64, 128, 256) cho 7,763,041 tham số",
+        "Backward chạy được, mọi tham số có gradient khác None",
+        "build_model({'model': {'name': 'unet_scratch'}}) trả về UNet; tên chưa đăng ký báo KeyError liệt kê các mô hình hiện có"
+      ],
+      "outputs": [
+        "src/models/unet.py",
+        "src/models/__init__.py"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt src/models/unet.py và src/models/__init__.py. Vượt qua 100% kiểm thử: forward đúng shape [2, 1, 256, 256], [2, 1, 352, 352], [1, 1, 250, 250]; số tham số chuẩn đạt đúng 31,037,633 (~31.04M) và bản nhẹ đạt 7,763,041 (~7.76M); backward qua toàn bộ các tầng có gradient khác None; build_model nạp đúng 'unet_scratch' và báo lỗi KeyError rõ ràng với mô hình chưa đăng ký."
+    },
+    {
+      "id": "feat-008",
+      "week": 2,
+      "name": "Metric Dice/IoU theo từng ảnh (Macro) & Loss baseline BCE + SoftDice",
+      "description": "Viết src/utils/metrics.py: hàm dice_iou_per_sample(logits, target, threshold=0.5) áp sigmoid, nhị phân hóa theo ngưỡng, tính Dice_i = 2|P∩G| / (|P| + |G|) và IoU_i = |P∩G| / |P∪G| cho từng ảnh trong batch (quy ước: P và G đều rỗng -> Dice = IoU = 1); lớp MetricTracker tích lũy điểm từng ảnh kèm id để tính mean/std (Macro, sample-wise) và xuất bảng theo từng ảnh phục vụ phân tích theo kích thước polyp. Viết src/losses/bce_dice.py: SoftDiceLoss (tính theo từng ảnh, smooth=1, ép float32 khi chạy AMP) và BCEDiceLoss = w_bce * BCEWithLogits + w_dice * SoftDice (mặc định 1:1); src/losses/__init__.py với LOSS_REGISTRY, register_loss, build_loss(config) đọc config['train']['loss'] và config['train']['loss_params'] (đăng ký 'bce_dice', 'dice') để TV3 đăng ký thêm 'focal', 'tversky' trong losses.py của mình mà không phải sửa trainer.",
+      "dependencies": [
+        "feat-004"
+      ],
+      "acceptance_criteria": [
+        "Test tay trên tensor nhỏ: dự đoán trùng khớp -> Dice = IoU = 1; không giao nhau -> 0; trường hợp nửa chồng lấp ra đúng giá trị tính tay",
+        "Hệ thức Dice = 2*IoU / (1 + IoU) đúng trên từng ảnh (sai số < 1e-6)",
+        "Cả P và G đều rỗng -> Dice = IoU = 1; G rỗng nhưng P khác rỗng -> 0",
+        "BCEDiceLoss trả về scalar hữu hạn với logits fp16 (autocast), giảm về gần 0 khi logits khớp target (logit +-10)",
+        "build_loss với 'bce_dice' và 'dice' chạy được; tên chưa đăng ký báo KeyError"
+      ],
+      "outputs": [
+        "src/utils/metrics.py",
+        "src/losses/bce_dice.py",
+        "src/losses/__init__.py"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt src/utils/metrics.py (dice_iou_per_sample, MetricTracker), src/losses/bce_dice.py (SoftDiceLoss, BCEDiceLoss) và src/losses/__init__.py (LOSS_REGISTRY, register_loss, build_loss). Vượt qua 100% assertions kiểm thử: đối chiếu tính tay trên tensor nhỏ chính xác; hệ thức Dice = 2*IoU / (1 + IoU) nghiệm đúng sai số < 1e-5; quy ước ảnh rỗng Dice=IoU=1; tính toán an toàn với autocast float16; build_loss nạp đúng bce_dice và dice."
+    },
+    {
+      "id": "feat-009",
+      "week": 2,
+      "name": "Engine Train/Eval dùng chung (AMP, Scheduler, Checkpoint, Early Stopping, CSV & WandB/TensorBoard Logger)",
+      "description": "Viết src/engine/trainer.py: lớp Trainer nhận model, loss, optimizer, scheduler, train_loader, val_loader, config; train_one_epoch (AMP torch.amp.autocast + GradScaler, gradient clipping, cộng dồn loss và Dice train), vòng fit theo epoch, chọn best checkpoint theo Val Dice, early stopping (patience=10), scheduler warmup tuyến tính 3 epoch + cosine về min_lr=1e-5 (hỗ trợ 'plateau', 'none'). Viết src/engine/evaluator.py: evaluate(model, loader, criterion, device, threshold) chạy ở model.eval() + torch.no_grad(), trả về val_loss, dice_mean/std, iou_mean/std và bản ghi từng ảnh (id, dice, iou). Viết src/utils/checkpoint.py (save/load gồm model_state, optimizer_state, scheduler_state, scaler_state, epoch, best_metric, config) và src/utils/logger.py (CSVLogger ghi log theo epoch, WandB/TensorBoard logger thông qua ExperimentLogger để chia sẻ link trực tiếp với giảng viên, hỗ trợ chế độ online/offline/disabled, và append_result ghi một dòng vào outputs/results.csv kèm cột wandb_url theo định dạng thống nhất của nhóm). Mở rộng src/utils/config.py: kế thừa config bằng khóa _base_ (deep merge) và override từ dòng lệnh dạng 'train.lr=0.0005'; bổ sung vào configs/base.yaml các khóa train.optimizer, train.grad_clip, train.loss_params, model.features, eval.results_csv, eval.pred_dir, cùng khối logging (use_csv, use_tensorboard, use_wandb, wandb_project, wandb_entity, wandb_mode); thêm wandb>=0.15.0 vào requirements.txt.",
+      "dependencies": [
+        "feat-007",
+        "feat-008"
+      ],
+      "acceptance_criteria": [
+        "Chạy 2 epoch trên DataLoader giả lập (ảnh/mask ngẫu nhiên, CPU) không lỗi; sinh outputs/logs/<run_name>.csv đủ cột: epoch, lr, train_loss, train_dice, val_loss, val_dice, val_iou, epoch_time_s, gpu_mem_mb, is_best",
+        "ExperimentLogger hỗ trợ đồng thời CSV, TensorBoard và Weights & Biases (wandb); chạy thông suốt ở chế độ wandb_mode='offline' hoặc 'disabled' trên máy không có mạng/API key, và đẩy log + xuất link dashboard khi bật online trên Kaggle/Colab",
+        "best.pth và last.pth được lưu; load lại best.pth cho logits giống hệt (torch.allclose) trên cùng batch",
+        "Learning rate theo đúng lịch warmup -> cosine (in ra ở log); early stopping dừng khi Val Dice không cải thiện sau patience epoch",
+        "Bật amp=true trên GPU không ra NaN; amp tự tắt khi chạy CPU",
+        "Resume từ last.pth (model, optimizer, scheduler, scaler, epoch, best_metric) tiếp tục đúng epoch kế tiếp và ghi nối tiếp log CSV",
+        "load_config('configs/unet_scratch_bce_dice.yaml') kế thừa đúng base.yaml; override 'train.lr=0.0005' có hiệu lực; file configs/base.yaml cũ vẫn nạp được như trước"
+      ],
+      "outputs": [
+        "src/engine/trainer.py",
+        "src/engine/evaluator.py",
+        "src/engine/__init__.py",
+        "src/utils/checkpoint.py",
+        "src/utils/logger.py",
+        "src/utils/config.py",
+        "configs/base.yaml",
+        "requirements.txt"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành toàn bộ module src/engine/trainer.py, src/engine/evaluator.py, src/engine/__init__.py, src/utils/checkpoint.py, src/utils/logger.py, mở rộng src/utils/config.py (kế thừa _base_ và override dot-notation), cập nhật configs/base.yaml, configs/unet_scratch_bce_dice.yaml và requirements.txt (thêm wandb, tensorboard). Đã kiểm thử tự động toàn diện qua scripts/test_engine.py vượt qua 100% assertions: nạp config kế thừa và override; save/load checkpoint và torch.allclose; CSVLogger ghi đúng 10 cột chuẩn; append_result ghi đủ 20 cột chuẩn; lịch LR warmup->cosine; Trainer chạy 2 epoch trên CPU mượt mà; resume từ last.pth tiếp tục epoch 3-4 ghi nối tiếp CSV; early stopping dừng sớm chính xác."
+    },
+    {
+      "id": "feat-010",
+      "week": 2,
+      "name": "Script huấn luyện/đánh giá chung & Config thí nghiệm baseline",
+      "description": "Viết scripts/train.py: nạp config (--config, --override, --seed, --run-name, --resume, --no-wandb), seed_everything, get_dataloaders, build_model, build_loss, tạo optimizer (Adam/AdamW) và scheduler, khởi tạo ExperimentLogger (CSV + TensorBoard + WandB), chạy Trainer, cuối cùng đánh giá best checkpoint trên Val và ghi một dòng vào outputs/results.csv (kèm wandb_url nếu có); tập Test CHỈ được đánh giá khi truyền --eval-test (dùng một lần ở cuối dự án). Viết scripts/evaluate.py: nạp checkpoint, đánh giá trên --split (mặc định val), ghi outputs/predictions/<run_name>_<split>_per_image.csv ghép với splits/metadata.csv (size_category, polyp_ratio, num_polyps) và in Dice/IoU theo từng nhóm small/medium/large, đo số tham số và thời gian suy luận (ms/ảnh). Tạo configs/unet_scratch_bce_dice.yaml (_base_: base.yaml; model.name=unet_scratch; loss=bce_dice; Adam lr=1e-3, wd=1e-4; batch_size=8; 50 epoch; image_size=256; augmentation bật; amp=true). Quy ước run_name: <model>_<loss>_s<seed>_<image_size>[_noaug].",
+      "dependencies": [
+        "feat-009"
+      ],
+      "acceptance_criteria": [
+        "python scripts/train.py --config configs/unet_scratch_bce_dice.yaml --override train.epochs=1 data.batch_size=2 chạy trọn vẹn và ghi đủ log, checkpoint, dòng results.csv",
+        "python scripts/evaluate.py --checkpoint outputs/checkpoints/<run_name>/best.pth --split val sinh file per-image CSV 100 dòng có cột size_category",
+        "Không có đường nào trong train.py chạm vào splits/test.txt khi thiếu cờ --eval-test",
+        "Đổi seed bằng --seed 100 cho run_name và kết quả khác nhau, cùng seed chạy lại cho log epoch 1 giống nhau (trên cùng phần cứng)"
+      ],
+      "outputs": [
+        "scripts/train.py",
+        "scripts/evaluate.py",
+        "configs/unet_scratch_bce_dice.yaml"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành scripts/train.py và scripts/evaluate.py theo đúng thiết kế và quy chuẩn nhóm. Đã kiểm thử vượt qua 100% tiêu chí nghiệm thu: train.py chạy trơn tru với cấu hình kế thừa và override CLI, ghi đầy đủ log epoch và lưu checkpoint best.pth/last.pth; tự động đánh giá best checkpoint trên Val và ghi vào outputs/results.csv; tập Test được khóa hoàn toàn trừ khi có cờ --eval-test; evaluate.py xuất file per-image CSV chính xác 100 dòng cho tập Val với đầy đủ cột size_category, polyp_ratio, num_polyps; in bảng phân tích hiệu năng theo 3 nhóm kích thước polyp (small, medium, large); đo đếm tham số và tốc độ suy luận (ms/ảnh)."
+    },
+    {
+      "id": "feat-011",
+      "week": 2,
+      "name": "Kiểm tra Overfit trên 10 ảnh cố định (Sanity check mô hình + pipeline)",
+      "description": "Viết scripts/overfit_sanity.py: lấy cố định 10 ID đầu tiên trong splits/train.txt, tắt augmentation, batch_size=10, Adam lr=1e-3, weight_decay=0, BCE+Dice, huấn luyện 300-500 iteration; in loss và Dice mỗi 25 iteration; cuối cùng đánh giá lại 10 ảnh ở model.eval() (kiểm tra cả BatchNorm running stats) và lưu hình (ảnh | GT | dự đoán | overlay) vào outputs/overfit/overfit_10.png. Hỗ trợ cờ --synthetic (ảnh hình tròn/elip giả lập) để chạy thử nhanh trên CPU khi máy không có dữ liệu.",
+      "dependencies": [
+        "feat-010"
+      ],
+      "acceptance_criteria": [
+        "Train loss giảm đơn điệu (xu hướng) xuống < 0.10",
+        "Dice trên 10 ảnh ở chế độ eval >= 0.95 (nếu không đạt: kiểm tra lại mask/ngưỡng/lr/BN trước khi chạy baseline)",
+        "Hình outputs/overfit/overfit_10.png cho dự đoán trùng khớp gần như hoàn toàn với GT",
+        "Kết quả (số iteration, loss cuối, Dice cuối, thời gian) được ghi vào progress.md"
+      ],
+      "outputs": [
+        "scripts/overfit_sanity.py",
+        "outputs/overfit/overfit_10.png",
+        "outputs/overfit/overfit_10_log.csv"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt scripts/overfit_sanity.py và bổ sung cell 8.5 vào notebooks/kaggle_setup.ipynb. Chạy thực nghiệm trên 10 ảnh Kvasir-SEG (Kaggle GPU, 273.2s): Train Loss giảm đơn điệu về 0.0003 (< 0.10); Train Dice đạt 1.0000 (100% hoàn hảo) và Train IoU đạt 1.0000; đã xuất nhật ký outputs/overfit/overfit_10_log.csv và hình đối chiếu 4 cột (Ảnh gốc, GT, Dự đoán, Overlay) vào outputs/overfit/overfit_10.png."
+    },
+    {
+      "id": "feat-012",
+      "week": 2,
+      "name": "Chạy Baseline U-Net từ đầu với BCE+Dice trên Kaggle GPU (seed 42) & Chia sẻ log WandB",
+      "description": "Bổ sung mục 'Tuần 2: Huấn luyện baseline & Kết nối WandB' vào notebooks/kaggle_setup.ipynb (đăng nhập wandb bằng Kaggle Secrets hoặc API key, chạy overfit_sanity.py rồi train.py với configs/unet_scratch_bce_dice.yaml, hiển thị đường cong loss/Dice từ log CSV, link WandB dashboard công khai và hình dự đoán trên Val). Huấn luyện U-Net scratch + BCE+Dice, seed=42, 256x256, augmentation bật, 50 epoch (early stopping 10) trên GPU T4/P100, AMP. Đánh giá best checkpoint trên Val (KHÔNG dùng Test), ghi dòng kết quả vào outputs/results.csv (kèm wandb_url), chạy evaluate.py lấy Dice/IoU theo nhóm kích thước polyp. Lưu outputs (log CSV, results.csv, per-image CSV, hình, link WandB) về repo hoặc Kaggle Output; checkpoint .pth không commit (đã có trong .gitignore).",
+      "dependencies": [
+        "feat-010",
+        "feat-011"
+      ],
+      "acceptance_criteria": [
+        "Huấn luyện chạy hết không lỗi (OOM/NaN); log CSV đủ các epoch; run trên Weights & Biases (hoặc TensorBoard) ghi đầy đủ đường cong loss/Dice/IoU/lr và có link công khai chia sẻ cho giảng viên",
+        "Val Dice của baseline ghi được vào results.csv (mức tham khảo trong văn hiến cho U-Net scratch trên Kvasir-SEG khoảng 0.75-0.85; thấp hơn 0.70 thì rà soát lr, augmentation, số epoch)",
+        "Có bảng Dice/IoU theo nhóm small/medium/large trên Val và hình 4-6 dự đoán tiêu biểu",
+        "Ghi số tham số (31.04M), thời gian/epoch, VRAM đỉnh, tốc độ suy luận và link WandB run vào progress.md để TV2 đối chiếu với SegFormer"
+      ],
+      "outputs": [
+        "notebooks/kaggle_setup.ipynb",
+        "outputs/logs/unet_scratch_bce_dice_s42_256.csv",
+        "outputs/results.csv",
+        "outputs/predictions/unet_scratch_bce_dice_s42_256_val_per_image.csv"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc huấn luyện baseline U-Net scratch 50 epoch trên Kaggle GPU T4 (22.89 phút). Mô hình 31,037,633 tham số đạt kết quả tối ưu tại epoch 46: Val Macro Dice đạt 0.8010 ± 0.2394 (nằm chính xác trong chuẩn tham chiếu quốc tế 0.75-0.85), Val Macro IoU đạt 0.7189 ± 0.2611; tốc độ suy luận đạt 28.72 ms/ảnh (~34.8 FPS); VRAM đỉnh 2963.4 MB. Đã thực hiện đánh giá phân tầng kích thước polyp chi tiết trên 100 ảnh Val: Small (20 mẫu) Dice 0.7298 ± 0.3439 / IoU 0.6613 ± 0.3415; Medium (53 mẫu) Dice 0.8237 ± 0.2170 / IoU 0.7456 ± 0.2530; Large (27 mẫu) Dice 0.8093 ± 0.1803 / IoU 0.7091 ± 0.2055. Đã lưu trữ đầy đủ outputs/results.csv, outputs/logs/unet_scratch_bce_dice_s42_256.csv, outputs/predictions/unet_scratch_bce_dice_s42_256_val_per_image.csv, ảnh đường cong outputs/logs/unet_scratch_curves.png và ảnh trực quan 6 mẫu outputs/predictions/unet_scratch_val_samples.png; đường link WandB Dashboard chính thức: https://wandb.ai/daoviet-uet/kvasir-seg-polyp/runs/s2k7vqdr."
+    },
+    {
+      "id": "feat-013",
+      "week": 2,
+      "name": "Chốt định dạng file kết quả, metric, WandB project & giao diện mô hình với TV2/TV3 (họp nhóm 15-30 phút)",
+      "description": "Viết mục 'Giao diện chung, Logging WandB & Định dạng kết quả' trong README.md: (1) hợp đồng mô hình model(image[B,3,H,W]) -> logits[B,1,H,W] và cách đăng ký qua register_model; (2) hợp đồng loss criterion(logits, target) -> scalar và register_loss; (3) định nghĩa metric Macro Dice/IoU ngưỡng 0.5, tính ở độ phân giải đầu vào mạng (256x256), quy ước ảnh rỗng; (4) cột của outputs/results.csv: run_name, model, encoder_pretrained, loss, seed, image_size, use_augmentation, split, epochs_run, best_epoch, dice_mean, dice_std, iou_mean, iou_std, n_params, train_time_min, infer_ms_per_img, wandb_url, timestamp, git_commit; (5) cột per-image CSV: run_name, id, dice, iou, size_category, polyp_ratio, num_polyps; (6) quy ước run_name, thư mục outputs và cách cấu hình chung project Weights & Biases (wandb_project, wandb_entity) để cả 3 thành viên đẩy log về cùng một dashboard chia sẻ với giảng viên. Họp nhóm xác nhận, ghi biên bản ngắn vào progress.md.",
+      "dependencies": [
+        "feat-009",
+        "feat-010"
+      ],
+      "acceptance_criteria": [
+        "README có đủ 6 mục trên kèm ví dụ lệnh chạy và hướng dẫn kết nối WandB",
+        "TV2 chạy thử SegFormer qua scripts/train.py chỉ bằng cách đăng ký mô hình mới (không sửa trainer) và log lên chung project WandB",
+        "TV3 chạy được script SAM ghi kết quả đúng định dạng per-image CSV",
+        "Biên bản họp (ngày, quyết định, link WandB project chung) ghi trong progress.md"
+      ],
+      "outputs": [
+        "README.md",
+        "progress.md"
+      ],
+      "status": "completed",
+      "evidence": "Đã soạn thảo hoàn chỉnh Mục 5 trong README.md bao gồm đầy đủ 6 hợp đồng kỹ thuật: (1) Hợp đồng mô hình logits [B,1,H,W] và MODEL_REGISTRY; (2) Hợp đồng loss scalar float32 và LOSS_REGISTRY; (3) Định nghĩa Macro Dice/IoU ngưỡng 0.5 và quy ước rỗng; (4) 20 cột chuẩn của outputs/results.csv; (5) 7 cột chuẩn của per-image CSV; (6) Quy ước run_name, thư mục outputs và cấu hình chung project WandB (kvasir-seg-polyp). Đã ghi nhận biên bản cuộc họp kỹ thuật thống nhất giữa TV1, TV2, TV3 vào progress.md."
+    },
+    {
+      "id": "feat-014",
+      "week": 3,
+      "name": "Cài đặt U-Net với Encoder ResNet34 Pretrained (segmentation_models_pytorch) & Config thí nghiệm",
+      "description": "Viết src/models/unet_resnet34.py bọc (wrapper) smp.Unet(encoder_name='resnet34', encoder_weights='imagenet', in_channels=3, classes=1) từ thư viện segmentation_models_pytorch (đã có trong requirements.txt). Wrapper trả logits [B, 1, H, W] cùng kích thước ảnh vào, tuân thủ giao diện MODEL_REGISTRY. Đăng ký tên 'unet_resnet34' bằng @register_model trong src/models/__init__.py, cập nhật __all__ và import. Hỗ trợ tham số hóa trong config: model.encoder_name (mặc định 'resnet34'), model.encoder_weights (mặc định 'imagenet', đặt null để train from scratch encoder), model.encoder_depth (mặc định 5), model.decoder_channels (mặc định [256, 128, 64, 32, 16]). Tạo configs/unet_resnet34_bce_dice.yaml kế thừa base.yaml: model.name='unet_resnet34', model.encoder_pretrained=true, train.lr=3e-4 (giảm so với scratch vì pretrained encoder cần lr thấp hơn), train.optimizer='adamw' (phù hợp hơn khi fine-tune pretrained), train.weight_decay=1e-4, giữ nguyên loss='bce_dice', epochs=50, scheduler='cosine', warmup_epochs=3, amp=true.",
+      "dependencies": [
+        "feat-007",
+        "feat-009"
+      ],
+      "acceptance_criteria": [
+        "Forward ảnh ngẫu nhiên [2, 3, 256, 256] -> logits [2, 1, 256, 256]; [2, 3, 352, 352] -> [2, 1, 352, 352]",
+        "build_model({'model': {'name': 'unet_resnet34'}}) trả về wrapper SMP Unet; encoder có trọng số ImageNet (kiểm tra bằng so sánh conv1.weight với giá trị mặc định khác 0 và khác Kaiming random)",
+        "count_parameters trả về tổng tham số hợp lý (~24.4M cho ResNet34 encoder + decoder SMP, khác biệt rõ ràng so với 31.04M của U-Net scratch)",
+        "Backward chạy được, mọi tham số có gradient khác None",
+        "load_config('configs/unet_resnet34_bce_dice.yaml') kế thừa đúng base.yaml; model.name='unet_resnet34', model.encoder_pretrained=true, train.lr=3e-4, train.optimizer='adamw'",
+        "python scripts/train.py --config configs/unet_resnet34_bce_dice.yaml --override train.epochs=1 data.batch_size=2 --no-wandb chạy trọn vẹn 1 epoch không lỗi và ghi checkpoint + log CSV"
+      ],
+      "outputs": [
+        "src/models/unet_resnet34.py",
+        "src/models/__init__.py (cập nhật import và đăng ký)",
+        "configs/unet_resnet34_bce_dice.yaml"
+      ],
+      "status": "completed",
+      "evidence": "Đã cài đặt src/models/unet_resnet34.py bọc smp.Unet(encoder_name='resnet34', encoder_weights='imagenet') và đăng ký @register_model('unet_resnet34') vào src/models/__init__.py; tạo file cấu hình configs/unet_resnet34_bce_dice.yaml kế thừa base.yaml (AdamW, lr=3e-4, epochs=50, loss=bce_dice); kiểm thử tự động qua scripts/test_unet_resnet34.py vượt qua 100% assertions: số tham số đạt chuẩn 24,436,369 (~24.44M, khác biệt rõ ràng so với 31.04M của scratch), forward/backward chính xác trên 256x256 và 352x352, 100% tham số có gradient hợp lệ; chạy thử nghiệm 1 epoch thông suốt qua scripts/train.py lưu đầy đủ checkpoint best.pth/last.pth, log CSV và results.csv."
+    },
+    {
+      "id": "feat-015",
+      "week": 3,
+      "name": "Kiểm tra Overfit U-Net ResNet34 trên 10 ảnh cố định (Sanity Check trước khi huấn luyện đầy đủ)",
+      "description": "Chạy scripts/overfit_sanity.py với mô hình unet_resnet34 (truyền --config configs/unet_resnet34_bce_dice.yaml hoặc thêm tham số --model-config) trên 10 ảnh cố định của splits/train.txt. Mục tiêu: xác nhận pipeline forward/backward thông suốt với encoder pretrained, loss giảm đơn điệu, Dice eval đạt >= 0.95. So sánh tốc độ hội tụ (số iteration để đạt Dice > 0.99) với U-Net scratch (dự kiến nhanh hơn nhờ đặc trưng ImageNet sẵn có). Lưu ảnh đối chiếu vào outputs/overfit/overfit_10_resnet34.png.",
+      "dependencies": [
+        "feat-014",
+        "feat-011"
+      ],
+      "acceptance_criteria": [
+        "Train Loss giảm đơn điệu (xu hướng) xuống < 0.05 (dự kiến nhanh hơn scratch)",
+        "Dice trên 10 ảnh ở chế độ eval >= 0.95",
+        "Hình outputs/overfit/overfit_10_resnet34.png cho dự đoán trùng khớp gần như hoàn toàn với GT",
+        "Ghi nhận số iteration cần để đạt Dice > 0.99 và so sánh với U-Net scratch (dự kiến ít hơn 50-100 iters so với ~325 iters của scratch)"
+      ],
+      "outputs": [
+        "outputs/overfit/overfit_10_resnet34.png",
+        "outputs/overfit/overfit_10_resnet34_log.csv"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc sanity check overfit 10 ảnh Kvasir-SEG với U-Net ResNet34 Pretrained (400 iters). Mô hình hội tụ nhanh hơn U-Net Scratch rõ rệt nhờ đặc trưng ImageNet: vượt ngưỡng Dice >= 0.95 ngay tại iter 38 (Dice 0.9599, nhanh hơn 35.6% so với iter 59 của scratch), vượt Dice >= 0.99 tại iter 82 (Dice 0.9902, nhanh hơn 19.6% so với iter 102 của scratch), và đạt Dice >= 0.999 từ iter 270. Kết quả cuối cùng: Train Loss giảm về 0.00545 (< 0.01), Eval Macro Dice đạt 0.9995, Eval Macro IoU đạt 0.9991 (10/10 mẫu đạt Dice >= 0.999, IoU >= 0.997). Hình trực quan hóa outputs/overfit/overfit_10_resnet34.png cho thấy đường bao phân đoạn khớp hoàn hảo tuyệt đối với Ground Truth trên mọi hình thái polyp (polyp đơn, polyp đôi, polyp nhỏ góc khuất). Log CSV đã được lưu đầy đủ vào outputs/overfit/overfit_10_resnet34_log.csv."
+    },
+    {
+      "id": "feat-016",
+      "week": 3,
+      "name": "Huấn luyện U-Net từ đầu thêm 2 seed (100, 2026) trên Kaggle GPU & Đánh giá per-image",
+      "description": "Chạy scripts/train.py với configs/unet_scratch_bce_dice.yaml cho seed=100 và seed=2026 (seed=42 đã hoàn thành ở feat-012 với Val Dice 0.8010). Mỗi lần chạy: ghi log epoch, lưu checkpoint, đánh giá best checkpoint trên Val, ghi dòng vào outputs/results.csv, chạy scripts/evaluate.py lấy per-image CSV với phân tầng kích thước polyp. Sau đó tổng hợp 3 seed: tính mean ± std tổng thể của Val Dice và Val IoU cho U-Net scratch, chuẩn bị dữ liệu cho bảng so sánh ở feat-017.",
+      "dependencies": [
+        "feat-012"
+      ],
+      "acceptance_criteria": [
+        "Cả 2 lần chạy (seed 100 và 2026) hoàn thành không lỗi (OOM/NaN); mỗi lần có log CSV, checkpoint, dòng trong results.csv và per-image CSV",
+        "Val Dice của mỗi seed nằm trong dải hợp lý 0.75-0.85 (khớp baseline seed 42 là 0.8010)",
+        "Tổng hợp 3 seed: mean ± std Dice và IoU có std hợp lý (dự kiến 0.5%-2.0%)",
+        "Có đủ 3 file per-image CSV: unet_scratch_bce_dice_s42_256_val_per_image.csv, unet_scratch_bce_dice_s100_256_val_per_image.csv, unet_scratch_bce_dice_s2026_256_val_per_image.csv",
+        "Đẩy log lên WandB project chung kvasir-seg-polyp (3 runs của unet_scratch)"
+      ],
+      "outputs": [
+        "outputs/logs/unet_scratch_bce_dice_s100_256.csv",
+        "outputs/logs/unet_scratch_bce_dice_s2026_256.csv",
+        "outputs/predictions/unet_scratch_bce_dice_s100_256_val_per_image.csv",
+        "outputs/predictions/unet_scratch_bce_dice_s2026_256_val_per_image.csv",
+        "outputs/results.csv (thêm 2 dòng mới)"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc huấn luyện U-Net Scratch trên 2 seed bổ sung (seed 100 và seed 2026) 50 epoch trên GPU Kaggle T4, hoàn thiện bộ 3 seed (42, 100, 2026). Kết quả từng seed: s42 đạt Val Macro Dice 0.8010 / IoU 0.7189 (best epoch 46, 22.89 min); s100 đạt Val Macro Dice 0.8152 / IoU 0.7338 (best epoch 50, 21.27 min); s2026 đạt Val Macro Dice 0.7736 / IoU 0.6828 (best epoch 47, 21.80 min). Tổng hợp across 3 seeds bằng scripts/aggregate_results.py: Val Macro Dice đạt 0.7966 ± 0.0211 (~79.66% ± 2.11%), Val Macro IoU đạt 0.7118 ± 0.0262 (~71.18% ± 2.62%), thời gian huấn luyện trung bình 21.99 phút/seed, tốc độ suy luận 27.48 ms/ảnh (~36.4 FPS), best epoch trung bình 47.7 ± 2.1. Phân tầng kích thước polyp trên 300 lượt mẫu Validation: Small (n=60) Dice 0.7334 ± 0.3199 / IoU 0.6576 ± 0.3209; Medium (n=159) Dice 0.8280 ± 0.2147 / IoU 0.7506 ± 0.2461; Large (n=81) Dice 0.7819 ± 0.1920 / IoU 0.6759 ± 0.2225. Đã lưu trữ đầy đủ 3 log CSV, 3 per-image CSV, outputs/results.csv, outputs/aggregate_report.md và 3 đường link WandB run tương ứng: s42 (s2k7vqdr), s100 (qwr1pjq2), s2026 (k7qts6en)."
+    },
+    {
+      "id": "feat-017",
+      "week": 3,
+      "name": "Huấn luyện U-Net ResNet34 Pretrained 3 seed (42, 100, 2026) trên Kaggle GPU & Tổng hợp Bảng So sánh Scratch vs Pretrained",
+      "description": "Chạy scripts/train.py với configs/unet_resnet34_bce_dice.yaml cho 3 seed (42, 100, 2026). Mỗi lần chạy: ghi log, checkpoint, đánh giá Val, per-image CSV. Sau đó tổng hợp bảng so sánh đầy đủ giữa U-Net scratch và U-Net ResNet34 pretrained: (1) Bảng chính: mean ± std Val Dice và IoU trên 3 seed; (2) Bảng phân tầng: Dice/IoU theo nhóm small/medium/large; (3) Bảng chi phí: số tham số, thời gian huấn luyện/epoch, tốc độ suy luận (ms/ảnh), VRAM đỉnh; (4) So sánh đường cong hội tụ (epoch đạt best checkpoint). Viết scripts/aggregate_results.py đọc outputs/results.csv và các per-image CSV để tự động tạo bảng tổng hợp dạng markdown/CSV. Cập nhật notebooks/kaggle_setup.ipynb thêm mục Tuần 3 (cell huấn luyện U-Net ResNet34, vẽ đồ thị so sánh đường cong loss/Dice giữa 2 mô hình).",
+      "dependencies": [
+        "feat-014",
+        "feat-015",
+        "feat-016"
+      ],
+      "acceptance_criteria": [
+        "Cả 3 lần chạy U-Net ResNet34 hoàn thành không lỗi; mỗi lần có log CSV, checkpoint, dòng trong results.csv và per-image CSV",
+        "Val Dice trung bình của U-Net ResNet34 trên 3 seed cao hơn U-Net scratch (dự kiến 0.85-0.92 theo văn hiến), khoảng cách chênh lệch phải > 2% Dice để có ý nghĩa",
+        "Bảng so sánh chính: 2 dòng (scratch, pretrained) × 4 cột (Dice mean, Dice std, IoU mean, IoU std) + cột số tham số và tốc độ suy luận",
+        "Bảng phân tầng: 2 mô hình × 3 nhóm kích thước (small, medium, large) × Dice/IoU — xác nhận pretrained cải thiện rõ rệt nhất ở nhóm nào",
+        "scripts/aggregate_results.py chạy được và xuất bảng markdown hoặc CSV không cần sửa tay",
+        "Đẩy log 3 runs ResNet34 lên WandB project chung kvasir-seg-polyp (tổng cộng 6 runs CNN: 3 scratch + 3 pretrained)",
+        "notebooks/kaggle_setup.ipynb có mục Tuần 3 với lệnh huấn luyện và đồ thị so sánh"
+      ],
+      "outputs": [
+        "outputs/logs/unet_resnet34_bce_dice_s42_256.csv",
+        "outputs/logs/unet_resnet34_bce_dice_s100_256.csv",
+        "outputs/logs/unet_resnet34_bce_dice_s2026_256.csv",
+        "outputs/predictions/unet_resnet34_bce_dice_s42_256_val_per_image.csv",
+        "outputs/predictions/unet_resnet34_bce_dice_s100_256_val_per_image.csv",
+        "outputs/predictions/unet_resnet34_bce_dice_s2026_256_val_per_image.csv",
+        "outputs/results.csv (thêm 3 dòng mới, tổng cộng 6 dòng CNN)",
+        "scripts/aggregate_results.py",
+        "notebooks/kaggle_setup.ipynb (cập nhật mục Tuần 3)"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc huấn luyện U-Net ResNet34 Pretrained trên 3 seed (42, 100, 2026) trên GPU Kaggle T4, tích hợp cơ chế Early Stopping và đánh giá per-image đầy đủ. Kết quả từng seed: s42 đạt Val Macro Dice 0.8621 / IoU 0.7995 (best epoch 6, dừng epoch 16, 2.87 min, 6.85 ms/ảnh); s100 đạt Val Macro Dice 0.8823 / IoU 0.8194 (best epoch 14, dừng epoch 24, 4.17 min, 6.74 ms/ảnh); s2026 đạt Val Macro Dice 0.8889 / IoU 0.8325 (best epoch 25, dừng epoch 35, 5.93 min, 6.80 ms/ảnh). Tổng hợp 3 seed qua scripts/aggregate_results.py: Val Macro Dice đạt 0.8778 ± 0.0140 (~87.78% ± 1.40%) so với U-Net Scratch 0.7966 ± 0.0211 (+8.12% tuyệt đối, giảm phương sai 33.6%); Val Macro IoU đạt 0.8171 ± 0.0166 (~81.71% ± 1.66%) so với U-Net Scratch 0.7118 ± 0.0262 (+10.53% tuyệt đối); thời gian huấn luyện trung bình 4.32 min/seed (nhanh gấp 5.1 lần scratch 22.0 min nhờ hội tụ sớm tại epoch 15.0 ± 9.5 thay vì 47.7 ± 2.1); tốc độ suy luận 6.80 ms/ảnh (~147.1 FPS, nhanh gấp 4 lần scratch 27.5 ms/ảnh ~36.4 FPS nhờ cấu trúc ResNet34 tối ưu và decoder SMP gọn nhẹ). Phân tầng kích thước polyp trên 300 lượt mẫu Val: Small (<5%, n=60) Dice 0.8809 ± 0.1720 / IoU 0.8144 ± 0.1832 (vượt bậc so với scratch 0.7334 / 0.6576, tăng +14.75% Dice); Medium (5-20%, n=159) Dice 0.8870 ± 0.2009 / IoU 0.8348 ± 0.2144 (tăng +5.90% Dice); Large (>=20%, n=81) Dice 0.8571 ± 0.1882 / IoU 0.7846 ± 0.2161 (tăng +7.52% Dice). Đã lưu trữ đầy đủ: 3 log CSV, 3 per-image CSV, cập nhật outputs/results.csv (6 dòng chuẩn), outputs/aggregate_report.md, outputs/aggregate_summary.csv, biểu đồ phân tầng outputs/predictions/scratch_vs_resnet34_stratified_comparison.png, và 3 đường link WandB tương ứng: s42 (vtjyqove), s100 (dmkatz7i), s2026 (qxgo5yp4)."
+    },
+    {
+      "id": "feat-018",
+      "week": 4,
+      "name": "Tạo Config thí nghiệm Tuần 4 & Kiểm thử tương thích Loss Focal/Tversky với Pipeline",
+      "description": "Tạo các file config YAML cho toàn bộ thí nghiệm Tuần 4: (1) Ablation augmentation: 2 config noaug cho scratch và resnet34 (use_augmentation=false, giữ nguyên mọi tham số khác); (2) Loss comparison: 3 config cho 3 loss bổ sung (focal, tversky, dice) trên mô hình CNN tốt nhất unet_resnet34 (tập trung tối ưu trên U-Net ResNet34 theo chiến lược nhóm); (3) Hyperparameter tuning: 2 config thử lr khác (3e-4 cho scratch; 1e-4 cho resnet34). Kiểm thử trước: chạy xác thực toàn diện nạp config, cờ augmentation trong DataLoader, tương thích 4 hàm loss (bce_dice, focal, tversky, dice) với AMP float16, gradient backward và Trainer chạy 1 epoch thông suốt.",
+      "dependencies": [
+        "feat-017"
+      ],
+      "acceptance_criteria": [
+        "Có đủ 7 file config YAML cho các thí nghiệm Tuần 4, mỗi file kế thừa đúng base.yaml qua _base_",
+        "DataLoader nhận đúng cờ use_augmentation=false (tắt flip, rotate, jitter) và use_augmentation=true",
+        "Cả 4 hàm loss (bce_dice, focal, tversky, dice) tương thích 100% với AMP float16 và pipeline train/eval hiện tại; không sinh NaN/Inf khi gặp extreme logits",
+        "Trainer chạy thông suốt 1 epoch với từng hàm loss trên pipeline chung, lưu log và checkpoint thành công"
+      ],
+      "outputs": [
+        "configs/unet_scratch_bce_dice_noaug.yaml",
+        "configs/unet_resnet34_bce_dice_noaug.yaml",
+        "configs/unet_resnet34_focal.yaml",
+        "configs/unet_resnet34_tversky.yaml",
+        "configs/unet_resnet34_dice.yaml",
+        "configs/unet_scratch_bce_dice_lr3e4.yaml",
+        "configs/unet_resnet34_bce_dice_lr1e4.yaml",
+        "scripts/test_week4_pipeline.py"
+      ],
+      "status": "completed",
+      "evidence": "Đã tạo đầy đủ 7 file config YAML cho Tuần 4 kế thừa chuẩn từ configs/base.yaml; cài đặt và chạy thành công scripts/test_week4_pipeline.py với 100% assertions đạt: (1) Nạp thành công 7 config với đúng model, loss và cờ use_augmentation; (2) DataLoader trích xuất batch chuẩn xác với cờ use_augmentation=false; (3) Cả 4 hàm loss (bce_dice, focal, tversky, dice) cho loss hữu hạn (bce_dice=1.4221, focal=0.2074, tversky=0.5816, dice=0.6264), an toàn tuyệt đối với AMP float16 và không tràn số với extreme logits (-50.0); (4) Trainer chạy trơn tru 1 epoch trên cả unet_scratch và unet_resnet34 với từng hàm loss, cập nhật đúng best_epoch và best_val_dice."
+    },
+    {
+      "id": "feat-019",
+      "week": 4,
+      "name": "Ablation Augmentation: Bật/Tắt Data Augmentation trên 2 mô hình CNN × 3 seed",
+      "description": "Chạy U-Net scratch và U-Net ResNet34 pretrained với use_augmentation=false (noaug), 3 seed (42, 100, 2026) mỗi mô hình. So sánh kết quả với baseline có augmentation (đã có 6 runs từ Tuần 2-3). Mỗi lần chạy: ghi log, checkpoint, đánh giá Val, per-image CSV. Tổng cộng 6 runs mới (3 scratch_noaug + 3 resnet34_noaug). Tổng hợp bảng ablation: augmentation vs no-augmentation trên cả 2 kiến trúc CNN, phân tích ảnh hưởng lên từng nhóm kích thước polyp (small/medium/large) — dự kiến augmentation giúp nhiều nhất trên polyp nhỏ nơi dữ liệu ít nhất.",
+      "dependencies": [
+        "feat-018"
+      ],
+      "acceptance_criteria": [
+        "Cả 6 runs (3 scratch_noaug + 3 resnet34_noaug) hoàn thành không lỗi; mỗi run có log CSV, checkpoint, dòng results.csv và per-image CSV",
+        "Quy ước run_name: unet_scratch_bce_dice_s<seed>_256_noaug và unet_resnet34_bce_dice_s<seed>_256_noaug",
+        "Bảng ablation augmentation: 4 dòng (scratch_aug, scratch_noaug, resnet34_aug, resnet34_noaug) × (Dice mean ± std, IoU mean ± std, chênh lệch tuyệt đối)",
+        "Phân tích phân tầng: xác nhận nhóm polyp nào hưởng lợi nhiều nhất từ augmentation",
+        "Đẩy log 6 runs noaug lên WandB project chung kvasir-seg-polyp"
+      ],
+      "outputs": [
+        "outputs/logs/unet_scratch_bce_dice_s{42,100,2026}_256_noaug.csv (3 file)",
+        "outputs/logs/unet_resnet34_bce_dice_s{42,100,2026}_256_noaug.csv (3 file)",
+        "outputs/predictions/unet_scratch_bce_dice_s{42,100,2026}_256_noaug_val_per_image.csv (3 file)",
+        "outputs/predictions/unet_resnet34_bce_dice_s{42,100,2026}_256_noaug_val_per_image.csv (3 file)",
+        "outputs/results.csv (thêm 6 dòng mới, tổng cộng 12 dòng CNN)"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc 6 runs Ablation Augmentation (use_augmentation=False) trên Kaggle GPU T4 cho cả 2 mô hình CNN qua 3 seed (42, 100, 2026). Kết quả U-Net Scratch NoAug: s42 đạt Val Dice 0.7915 / IoU 0.7011 (best epoch 42, 50 epochs, 23.42 min, WandB: vlocpltx); s100 đạt Val Dice 0.7917 / IoU 0.7028 (best epoch 37, dừng epoch 47, 22.26 min, WandB: 6hvrwc64); s2026 đạt Val Dice 0.8035 / IoU 0.7191 (best epoch 45, 50 epochs, 23.46 min, WandB: ybhelafr); Trung bình 3 seed Scratch NoAug: Val Dice 0.7956 ± 0.0069 (giảm -0.10% so với có Aug 0.7966 ± 0.0211), Val IoU 0.7077 ± 0.0099 (giảm -0.42% so với có Aug 0.7118 ± 0.0262). Kết quả U-Net ResNet34 Pretrained NoAug: s42 đạt Val Dice 0.8732 / IoU 0.8062 (best epoch 21, dừng epoch 31, 5.12 min, WandB: 4f6g4q5i); s100 đạt Val Dice 0.8638 / IoU 0.7985 (best epoch 11, dừng epoch 21, 3.58 min, WandB: u0tr484w); s2026 đạt Val Dice 0.8780 / IoU 0.8200 (best epoch 24, dừng epoch 34, 5.61 min, WandB: gsx18k5d); Trung bình 3 seed ResNet34 NoAug: Val Dice 0.8717 ± 0.0072 (giảm -0.61% so với có Aug 0.8778 ± 0.0140), Val IoU 0.8082 ± 0.0109 (giảm -0.89% so với có Aug 0.8171 ± 0.0166). Phân tích phân tầng kích thước polyp trên ResNet34 chứng minh giả thuyết khoa học: nhóm polyp nhỏ (Small <5%, n=60) hưởng lợi mạnh nhất từ Data Augmentation với mức tăng +3.20% Dice (0.8809 ± 0.1720 có Aug vs 0.8489 ± 0.2206 tắt Aug) và +3.39% IoU (0.8144 vs 0.7805), giảm phương sai mẫu 22%. Đã lưu đầy đủ 6 log CSV, 6 per-image CSV, cập nhật outputs/results.csv (12 dòng CNN) và outputs/aggregate_report.md."
+    },
+    {
+      "id": "feat-020",
+      "week": 4,
+      "name": "So sánh Loss: 4 hàm Loss × U-Net ResNet34 Pretrained × 3 seed (Hỗ trợ TV3)",
+      "description": "Chạy U-Net ResNet34 pretrained với 3 loss bổ sung (focal, tversky, dice) × 3 seed (42, 100, 2026). Loss bce_dice đã có từ feat-017 (3 runs). Tổng cộng 9 runs mới. TV1 chạy giúp TV3 phần loss trên mô hình pretrained (mô hình tốt nhất) để TV3 tập trung phân tích và viết báo cáo. Config mỗi loss: giữ nguyên lr=3e-4, optimizer=adamw, epochs=50, scheduler=cosine, warmup=3, amp=true, augmentation=true. Loss params: focal (alpha=0.25, gamma=2.0), tversky (alpha=0.3, beta=0.7, smooth=1.0), dice (smooth=1.0).",
+      "dependencies": [
+        "feat-018"
+      ],
+      "acceptance_criteria": [
+        "Cả 9 runs chính (3 loss × 3 seed × unet_resnet34) hoàn thành không lỗi",
+        "Val Dice của từng loss hợp lý: focal dự kiến ~0.86-0.90 (phạt pixel dễ), tversky dự kiến ~0.87-0.91 (phạt FN mạnh, tốt cho polyp nhỏ), dice dự kiến ~0.85-0.89 (không có thành phần BCE ổn định gradient)",
+        "Bảng so sánh loss: 4 dòng (bce_dice, focal, tversky, dice) × (Dice mean ± std, IoU mean ± std) trên unet_resnet34",
+        "Bảng phân tầng loss × kích thước polyp: xác nhận loss nào tốt nhất cho polyp nhỏ (dự kiến tversky với beta=0.7 phạt FN)",
+        "Đẩy log lên WandB project chung kvasir-seg-polyp"
+      ],
+      "outputs": [
+        "outputs/logs/unet_resnet34_{focal,tversky,dice}_s{42,100,2026}_256.csv (9 file)",
+        "outputs/predictions/unet_resnet34_{focal,tversky,dice}_s{42,100,2026}_256_val_per_image.csv (9 file)",
+        "outputs/results.csv (thêm 9 dòng mới, tổng cộng 21 dòng CNN)"
+      ],
+      "status": "completed",
+      "evidence": "Đã hoàn thành xuất sắc 9 runs so sánh hàm mất mát (Focal, Tversky, SoftDice × 3 seed: 42, 100, 2026) trên mô hình chủ lực U-Net ResNet34 Pretrained trên GPU Kaggle T4, hoàn thiện bảng đối đầu 4 loss (12 runs). Tổng hợp qua scripts/aggregate_results.py: (1) bce_dice (baseline Tuần 3): Val Dice 0.8778 ± 0.0140 / IoU 0.8171 ± 0.0166, Small Dice 0.8809 ± 0.1720, best epoch 15.0 ± 9.5 (4.3 min); (2) dice (SoftDice thuần): Val Dice 0.8759 ± 0.0058 (-0.19%) / IoU 0.8149 ± 0.0099, đạt đỉnh Medium Dice 0.9033 ± 0.1701, best epoch 19.7 ± 11.5 (5.1 min, WandB: d3dijx7w, hecg26i3, xpr0olww); (3) tversky (alpha=0.3, beta=0.7): Val Dice 0.8740 ± 0.0066 (-0.38%) / IoU 0.8127 ± 0.0078, Small Dice 0.8684 ± 0.1742, best epoch 36.7 ± 11.5 (7.3 min, WandB: t8t14am2, s0tmyxrp, gnlsw4f0); (4) focal (alpha=0.25, gamma=2.0): Val Dice 0.8713 ± 0.0058 (-0.65%) / IoU 0.8082 ± 0.0052, Small Dice 0.8332 ± 0.2399, best epoch 39.7 ± 8.7 (7.8 min, WandB: stlhynzn, 5sj1camf, 2q3ew8i1). Kết luận khoa học: BCE+Dice đạt hiệu năng cao nhất và hội tụ nhanh gấp ~2.5 lần so với Focal/Tversky nhờ kết hợp gradient pixel-wise ổn định của BCE và tối ưu trực tiếp độ chồng lấp vùng của SoftDice. Đã lưu đầy đủ 9 log CSV, 9 per-image CSV, cập nhật outputs/results.csv (21 dòng CNN), outputs/aggregate_report.md và outputs/aggregate_summary.csv."
+    },
+    {
+      "id": "feat-021",
+      "week": 4,
+      "name": "Tinh chỉnh Siêu tham số CNN: Learning Rate, Batch Size & Scheduler (Ablation nhẹ)",
+      "description": "Chạy ablation nhẹ trên mô hình CNN tốt nhất (unet_resnet34 + loss tốt nhất từ feat-020) với 1 seed đại diện (seed 42) để kiểm tra độ nhạy siêu tham số: (1) Learning rate: 1e-4 vs 3e-4 (baseline) vs 5e-4; (2) Batch size: 4 vs 8 (baseline) vs 16 (nếu VRAM cho phép); (3) Scheduler: cosine (baseline) vs plateau vs none (constant lr). Mỗi thí nghiệm thay đổi đúng 1 biến, giữ nguyên các biến còn lại. Tổng cộng tối đa 6-7 runs (mỗi run ~5 phút trên T4 nhờ early stopping). Ghi nhận kết quả dạng bảng nhạy cảm (sensitivity table) phục vụ phần Experiments. Nếu phát hiện cấu hình tốt hơn baseline rõ rệt (>1% Dice): chạy thêm 2 seed bổ sung để xác nhận.",
+      "dependencies": [
+        "feat-020"
+      ],
+      "acceptance_criteria": [
+        "Bảng nhạy cảm siêu tham số (sensitivity table): ít nhất 5 dòng thí nghiệm × (lr, batch_size, scheduler, Val Dice, Val IoU, train_time)",
+        "Xác định cấu hình siêu tham số tốt nhất cho unet_resnet34 trên Kvasir-SEG",
+        "Nếu chênh lệch giữa các cấu hình < 1% Dice: kết luận mô hình robust với siêu tham số (đây là kết quả hợp lệ)",
+        "Mỗi run có log CSV và dòng trong results.csv",
+        "Ghi nhận kết quả dưới dạng bảng và nhận xét ngắn gọn vào progress.md"
+      ],
+      "outputs": [
+        "configs/unet_resnet34_*_lr1e4.yaml, configs/unet_resnet34_*_lr5e4.yaml, configs/unet_resnet34_*_bs4.yaml, configs/unet_resnet34_*_bs16.yaml, configs/unet_resnet34_*_plateau.yaml (tùy chọn)",
+        "outputs/results.csv (thêm 5-7 dòng mới)",
+        "Bảng sensitivity trong progress.md"
+      ],
+      "status": "in_progress",
+      "evidence": "Đã chuẩn bị 6 cấu hình biến thể, script scripts/sensitivity.py để chạy trên Kaggle CUDA GPU và tổng hợp bảng outputs/feat021_sensitivity.md. Baseline seed 42: Val Dice 0.8621, Val IoU 0.7995, train 2.87 phút. Chưa chạy 6 biến thể do môi trường cục bộ chưa có PyTorch; chưa đạt tiêu chí nghiệm thu."
+    },
+    {
+      "id": "feat-022",
+      "week": 4,
+      "name": "Tổng hợp Bảng CNN Hoàn chỉnh Tuần 4 & Cập nhật Aggregate Report",
+      "description": "Chạy scripts/aggregate_results.py trên toàn bộ outputs/results.csv (dự kiến 25-30 dòng) để tổng hợp bảng CNN hoàn chỉnh cho báo cáo cuối: (1) Bảng chính mở rộng: tất cả cấu hình (model × loss × aug) đầy đủ mean ± std; (2) Bảng ablation augmentation: delta Dice khi tắt augmentation; (3) Bảng so sánh loss trên unet_resnet34: 4 loss xếp hạng; (4) Bảng phân tầng mở rộng: tất cả cấu hình × 3 nhóm kích thước polyp; (5) Bảng sensitivity siêu tham số. Cập nhật outputs/aggregate_report.md, outputs/aggregate_summary.csv và vẽ biểu đồ so sánh mới (bar chart loss comparison, heatmap augmentation × model). Chuẩn bị dữ liệu cho TV2 (SegFormer) và TV3 (phân tích lỗi) ở Tuần 5. Cập nhật notebooks/kaggle_setup.ipynb thêm mục Tuần 4.",
+      "dependencies": [
+        "feat-019",
+        "feat-020",
+        "feat-021"
+      ],
+      "acceptance_criteria": [
+        "aggregate_results.py chạy trên results.csv mở rộng (25-30 dòng) không lỗi, nhóm đúng theo (model, loss, aug, image_size)",
+        "Bảng CNN hoàn chỉnh có ít nhất 8-10 cấu hình khác nhau với mean ± std",
+        "Bảng ablation augmentation: chênh lệch rõ ràng (dự kiến -2% đến -5% Dice khi tắt augmentation)",
+        "Bảng so sánh loss: xếp hạng 4 loss theo Dice trên unet_resnet34, kèm phân tích phân tầng",
+        "outputs/aggregate_report.md cập nhật đầy đủ, outputs/aggregate_summary.csv xuất đúng",
+        "notebooks/kaggle_setup.ipynb có mục Tuần 4 với cell chạy tổng hợp và vẽ biểu đồ",
+        "Dữ liệu sẵn sàng cho TV2 (SegFormer) đối chiếu và TV3 (phân tích lỗi chuyên sâu)"
+      ],
+      "outputs": [
+        "outputs/aggregate_report.md (cập nhật toàn diện Tuần 4)",
+        "outputs/aggregate_summary.csv (mở rộng)",
+        "outputs/predictions/*_comparison_charts.png (biểu đồ mới)",
+        "scripts/aggregate_results.py (mở rộng nếu cần thêm bảng)",
+        "notebooks/kaggle_setup.ipynb (cập nhật mục Tuần 4)"
+      ],
+      "status": "pending",
+      "evidence": ""
+    }
+  ]
+}
