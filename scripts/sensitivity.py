@@ -1,6 +1,7 @@
 """Run and summarize the seed-42 U-Net ResNet34 hyperparameter study.
 
 Run on Kaggle GPU: python scripts/sensitivity.py --run
+Confirm the best variant: python scripts/sensitivity.py --confirm-best
 Summarize imported results locally: python scripts/sensitivity.py
 """
 
@@ -9,12 +10,13 @@ import csv
 import importlib.util
 import subprocess
 import sys
+from statistics import mean, stdev
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "outputs" / "results.csv"
-REPORT = ROOT / "outputs" / "feat021_sensitivity.md"
+REPORT = ROOT / "outputs" / "sensitivity.md"
 BASE_NAME = "unet_resnet34_bce_dice_s42_256"
 BASE = ("baseline", "unet_resnet34_bce_dice.yaml", BASE_NAME, "3e-4", "8", "cosine")
 EXPERIMENTS = (
@@ -32,12 +34,37 @@ def load_rows():
         return {}
     with RESULTS.open(newline="", encoding="utf-8-sig") as handle:
         rows = csv.DictReader(handle)
-        return {row["run_name"]: row for row in rows if row.get("split") == "val"}
+        results = {}
+        for row in rows:
+            if row.get("split") != "val":
+                continue
+            if row["run_name"] in results:
+                raise ValueError(f"Duplicate validation result: {row['run_name']}")
+            results[row["run_name"]] = row
+        return results
+
+
+def confirmation_jobs(rows):
+    """Select on seed 42 only; confirmation seeds never change this choice."""
+    experiments = (BASE, *EXPERIMENTS)
+    missing = [item[2] for item in experiments if item[2] not in rows]
+    if missing:
+        raise ValueError("Complete the seed-42 study first. Missing: " + ", ".join(missing))
+    best = max(experiments, key=lambda item: float(rows[item[2]]["dice_mean"]))
+    delta = float(rows[best[2]]["dice_mean"]) - float(rows[BASE_NAME]["dice_mean"])
+    if delta <= 0.01:
+        return best, []
+    label, config, _, _, _, _ = best
+    jobs = [
+        (config, f"unet_resnet34_bce_dice_s{seed}_256_{label}", seed)
+        for seed in (100, 2026)
+    ]
+    return best, jobs
 
 
 def render_report(rows):
     lines = [
-        "# feat-021: Độ nhạy siêu tham số U-Net ResNet34",
+        "# Độ nhạy siêu tham số U-Net ResNet34",
         "",
         "Cùng seed 42, Kvasir-SEG validation 100 ảnh, BCE+Dice và augmentation bật. "
         "Mỗi biến thể chỉ thay đổi một siêu tham số so với baseline.",
@@ -61,7 +88,31 @@ def render_report(rows):
         delta = float(best_row["dice_mean"]) - baseline_dice
         lines.append(f"Dice cao nhất ở **{best_label}**: {best_row['dice_mean']} (chênh {delta:+.4f} so với baseline seed 42).")
         if delta > 0.01:
-            lines.append("Cần chạy thêm seed 100 và 2026 cho cấu hình này trước khi kết luận cải thiện trên nhiều seed.")
+            _, jobs = confirmation_jobs(rows)
+            lines.extend(["", "## Xác nhận cấu hình được chọn", "",
+                          "| Seed | Baseline Dice | Tuned Dice | Baseline IoU | Tuned IoU |",
+                          "|---:|---:|---:|---:|---:|"])
+            base_rows, tuned_rows = [], []
+            for seed, name in [(42, best_row["run_name"])] + [(job[2], job[1]) for job in jobs]:
+                baseline = rows.get(f"unet_resnet34_bce_dice_s{seed}_256")
+                tuned = rows.get(name)
+                def score(row, metric):
+                    return row[metric] if row else "chờ kết quả"
+                lines.append(f"| {seed} | {score(baseline, 'dice_mean')} | {score(tuned, 'dice_mean')} | {score(baseline, 'iou_mean')} | {score(tuned, 'iou_mean')} |")
+                if baseline and tuned:
+                    base_rows.append(baseline)
+                    tuned_rows.append(tuned)
+            if len(tuned_rows) == 3:
+                lines.append("")
+                for metric in ("dice_mean", "iou_mean"):
+                    a = [float(r[metric]) for r in base_rows]
+                    b = [float(r[metric]) for r in tuned_rows]
+                    lines.append(f"{metric}: baseline {mean(a):.4f} ± {stdev(a):.4f}; "
+                                 f"{best_label} {mean(b):.4f} ± {stdev(b):.4f}; Δ = {mean(b)-mean(a):+.4f}.")
+                lines.append("Độ lệch chuẩn ở đây được tính giữa 3 seed (ddof=1); chưa có kiểm định ý nghĩa thống kê.")
+            else:
+                lines.extend(["", "Cần đủ seed 100 và 2026 trước khi kết luận cải thiện trên nhiều seed.",
+                              "Lệnh chạy trên Kaggle GPU: `python scripts/sensitivity.py --confirm-best`."])
         else:
             lines.append("Chưa có biến thể nào cải thiện trên 1 điểm phần trăm Dice so với baseline seed 42; kết quả chỉ phản ánh seed này.")
     else:
@@ -72,39 +123,59 @@ def render_report(rows):
     print(f"Updated {REPORT.relative_to(ROOT)} ({len(complete)}/{1 + len(EXPERIMENTS)} configs).")
 
 
-def run_experiments(rows, only):
+def run_jobs(rows, jobs, dry_run=False):
+    pending = [job for job in jobs if job[1] not in rows]
+    if not pending:
+        print("All requested runs already have validation results.")
+        return
+    if dry_run:
+        for config, name, seed in pending:
+            print(" ".join(training_command(config, name, seed)))
+        return
     if importlib.util.find_spec("torch") is None:
         raise SystemExit("PyTorch is unavailable. Run with --run on Kaggle GPU after installing requirements.txt.")
     import torch
 
     if not torch.cuda.is_available():
         raise SystemExit("CUDA GPU is unavailable; refusing a long CPU training run.")
-    for label, config, name, _, _, _ in EXPERIMENTS:
-        if only and label not in only:
-            continue
-        if name in rows:
-            print(f"Skipping {label}: results.csv already contains {name}.")
-            continue
+    for config, name, seed in pending:
         log = ROOT / "outputs" / "logs" / f"{name}.csv"
         if log.exists():
             raise SystemExit(f"{log} exists without a result row. Inspect this run before retrying.")
-        command = [sys.executable, "scripts/train.py", "--config", f"configs/{config}", "--seed", "42", "--run-name", name]
+        command = training_command(config, name, seed)
         print("Running:", " ".join(command), flush=True)
         subprocess.run(command, cwd=ROOT, check=True)
         rows = load_rows()
         if name not in rows:
-            raise SystemExit(f"Training {label} finished without a result row in results.csv.")
+            raise SystemExit(f"Training {name} finished without a result row in results.csv.")
         render_report(rows)
+
+
+def training_command(config, name, seed):
+    return [sys.executable, "scripts/train.py", "--config", f"configs/{config}",
+            "--seed", str(seed), "--run-name", name]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", action="store_true", help="Huấn luyện các cấu hình còn thiếu trên CUDA GPU.")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--run", action="store_true", help="Huấn luyện các cấu hình seed 42 còn thiếu trên CUDA GPU.")
+    actions.add_argument("--confirm-best", action="store_true", help="Chạy seed 100 và 2026 cho cấu hình tốt nhất từ seed 42 nếu tăng Dice > 0.01.")
+    parser.add_argument("--dry-run", action="store_true", help="Chỉ in lệnh huấn luyện, không chạy GPU.")
     parser.add_argument("--only", nargs="*", choices=[item[0] for item in EXPERIMENTS], help="Chỉ chạy những biến thể được chọn.")
     args = parser.parse_args()
+    if args.only and not args.run:
+        parser.error("--only requires --run")
+    if args.dry_run and not (args.run or args.confirm_best):
+        parser.error("--dry-run requires --run or --confirm-best")
     rows = load_rows()
-    if args.run:
-        run_experiments(rows, set(args.only or ()))
+    if args.run or args.confirm_best:
+        if args.confirm_best:
+            _, jobs = confirmation_jobs(rows)
+        else:
+            jobs = [(item[1], item[2], 42) for item in EXPERIMENTS
+                    if not args.only or item[0] in args.only]
+        run_jobs(rows, jobs, args.dry_run)
         rows = load_rows()
     render_report(rows)
 
