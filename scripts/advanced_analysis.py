@@ -6,10 +6,15 @@ import os
 from pathlib import Path
 from statistics import mean, median
 
+if __package__:
+    from .result_csv import read_by_id, validation_runs
+else:
+    from result_csv import read_by_id, validation_runs
+
 
 def paired_validation_images(rows, prediction_dir):
     """Average matched image scores over shared scratch/ResNet34 baseline seeds."""
-    indexed = {row["run_name"]: row for row in rows if row.get("split") == "val"}
+    indexed = validation_runs(rows)
     seeds = sorted({int(row["seed"]) for row in rows if row.get("seed")})
     matched = []
     common_ids = None
@@ -21,19 +26,14 @@ def paired_validation_images(rows, prediction_dir):
             path = Path(prediction_dir) / f"{name}_val_per_image.csv"
             if name not in indexed or not path.exists():
                 continue
-            records = {}
-            with path.open(encoding="utf-8-sig", newline="") as handle:
-                for row in csv.DictReader(handle):
-                    image_id = row["id"]
-                    if image_id in records:
-                        raise ValueError(f"Duplicate image ID {image_id} in {path}")
-                    if row.get("run_name", name) != name:
-                        raise ValueError(f"Unexpected run_name in {path}")
-                    for metric in ("dice", "iou"):
-                        score = float(row[metric])
-                        if not math.isfinite(score) or not 0 <= score <= 1:
-                            raise ValueError(f"Invalid {metric} for {image_id} in {path}")
-                    records[image_id] = row
+            records = read_by_id(path)
+            for image_id, row in records.items():
+                if row.get("run_name", name) != name:
+                    raise ValueError(f"Unexpected run_name in {path}")
+                for metric in ("dice", "iou"):
+                    score = float(row[metric])
+                    if not math.isfinite(score) or not 0 <= score <= 1:
+                        raise ValueError(f"Invalid {metric} for {image_id} in {path}")
             models[model] = records
         if len(models) != 2:
             continue

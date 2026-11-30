@@ -3,6 +3,7 @@
 import contextlib
 import csv
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +65,17 @@ class ConfirmationTests(unittest.TestCase):
                 writer.writerows([self.rows[study.BASE_NAME]] * 2)
             with patch.object(study, "RESULTS", path), self.assertRaises(ValueError):
                 study.load_rows()
+
+    def test_custom_results_path_is_shared_with_training_subprocess(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "saved results.csv"
+            path.write_text("run_name,split,dice_mean\nsample,test,0.1\nsample,val,0.9\n",
+                            encoding="utf-8-sig")
+            self.assertEqual(study.load_rows(path)["sample"]["dice_mean"], "0.9")
+            command = study.training_command("config.yaml", "sample", 42, results_path=path)
+            key, value = command[command.index("--override") + 1].split("=", 1)
+            self.assertEqual(key, "eval.results_csv")
+            self.assertEqual(Path(json.loads(value)), path.resolve())
 
 
 if __name__ == "__main__":

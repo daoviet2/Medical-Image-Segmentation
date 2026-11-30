@@ -121,6 +121,13 @@ class AggregateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Duplicate image ID"):
                 advanced_analysis.paired_validation_images(metadata, directory)
 
+    def test_stratification_reads_excel_utf8_header(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unet_scratch_bce_dice_s42_256_val_per_image.csv"
+            path.write_text("size_category,dice,iou\nsmall,0.75,0.6\n", encoding="utf-8-sig")
+            values = aggregate.load_stratified_per_image(directory)
+            self.assertEqual(values["unet_scratch"]["small"], {"dice": [0.75], "iou": [0.6]})
+
 
 if __name__ == "__main__":
     unittest.main()

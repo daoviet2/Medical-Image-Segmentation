@@ -246,6 +246,41 @@ python scripts/evaluate.py --checkpoint outputs/checkpoints/unet_scratch_bce_dic
 python scripts/evaluate.py --checkpoint outputs/checkpoints/unet_scratch_bce_dice_s42_256/best.pth --split test
 ```
 
+### 6.1. Tái lập bảng và hình CNN từ kết quả validation
+
+Chạy từ thư mục gốc của repo trong môi trường Python ở mục 2. Quy trình đã được kiểm tra bằng Python 3.11 trên CPU. Script dùng các lần chạy đã lưu ở tuần 4 và split validation cố định. Bước dựng hình đường biên chạy suy luận trên bảy ảnh đã chọn.
+
+| Đầu vào | Vị trí và cách chuẩn bị |
+|---|---|
+| Kết quả chạy và điểm từng ảnh | Khôi phục `outputs/results.csv` và 21 tệp `outputs/predictions/*_val_per_image.csv` từ bộ kết quả tuần 4 của nhóm. Các tệp này nằm ngoài Git. Giữ nguyên tên run và hậu tố của từng biến thể. Nếu lưu ở nơi khác, truyền `--source-dir` trỏ tới thư mục chứa `results.csv` và thư mục con `predictions/`. |
+| Split và kích thước polyp | Dùng `splits/val.txt` và `splits/metadata.csv` trong repo. Script tự tạo lại bảng ghép cặp và bảng polyp nhỏ từ CSV nguồn. |
+| Ảnh và mask cho bước đường biên | Dùng trực tiếp `kvasir-seg.zip` gốc ở mục 3, với các cặp `Kvasir-SEG/images/<id>.jpg` và `Kvasir-SEG/masks/<id>.jpg`. |
+| Trọng số và nhận xét cho bước đường biên | Dùng checkpoint tốt nhất của `unet_scratch_bce_dice_s42_256` (epoch 46) và `unet_resnet34_bce_dice_s42_256` (baseline, LR `3e-4`, epoch 6). Xem cách lấy trọng số ở mục 7. Ghi chú trực quan nằm trong `analysis/cnn_boundary_notes.csv` và được ghép theo ID, run và mã băm cặp mask. |
+
+**Tái lập từ CSV.** Lệnh dưới đây tạo bảng tổng hợp, bảng độ nhạy, biểu đồ và danh sách polyp nhỏ; bước này chỉ cần CSV, split và thư viện vẽ hình.
+
+```bash
+python scripts/reproduce_cnn.py --source-dir outputs --output-dir outputs/reproduced_cnn_tables
+```
+
+**Tái lập đầy đủ, gồm cả hình đường biên.** Trong PowerShell, đặt ba biến theo vị trí tệp trên máy. Ví dụ dưới đây giả sử ZIP nằm trong thư mục gốc và hai checkpoint được lưu theo tên run. Dùng thư mục đầu ra riêng cho lần chạy đầy đủ.
+
+```powershell
+$datasetZip = "./kvasir-seg.zip"
+$scratchCheckpoint = "./outputs/checkpoints/unet_scratch_bce_dice_s42_256/best.pth"
+$resnetCheckpoint = "./outputs/checkpoints/unet_resnet34_bce_dice_s42_256/best.pth"
+python scripts/reproduce_cnn.py --source-dir outputs --output-dir outputs/reproduced_cnn_full --dataset-zip "$datasetZip" --scratch "$scratchCheckpoint" --resnet "$resnetCheckpoint"
+```
+
+Đối chiếu các tệp sau trong thư mục đã truyền cho `--output-dir`:
+
+| Tệp đầu ra | Mốc đối chiếu với bộ kết quả tuần 4–5 |
+|---|---|
+| `aggregate_report.md`, `aggregate_summary.csv`, `sensitivity.md` | 29 run validation thành 13 nhóm cấu hình. U-Net ResNet34 `lr1e4` qua ba seed đạt Dice **0.8867 ± 0.0112** và IoU **0.8230 ± 0.0164**. |
+| `predictions/scratch_vs_resnet34_paired.csv` | 100 ID khớp `splits/val.txt`. Mỗi dòng chứa điểm hai mô hình trên cùng ảnh, trung bình qua seed 42, 100 và 2026. |
+| `predictions/cnn_small_polyp_errors.csv` | 20 ảnh có `polyp_ratio < 0.05`; 4 ID có giá trị ở cột `review_for`. |
+| `predictions/cnn_boundary_review.csv`, `predictions/cnn_boundary_examples/` | Khi chạy đầy đủ có 14 dòng (7 ảnh × 2 mô hình) và 7 hình PNG. Dice và IoU ở đây là điểm của seed 42. |
+
 ---
 
 ## 7. Trọng số mô hình

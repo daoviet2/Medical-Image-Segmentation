@@ -6,12 +6,17 @@ Summarize imported results locally: python scripts/sensitivity.py
 """
 
 import argparse
-import csv
 import importlib.util
+import json
 import subprocess
 import sys
 from statistics import mean, stdev
 from pathlib import Path
+
+if __package__:
+    from .result_csv import read_rows, validation_runs
+else:
+    from result_csv import read_rows, validation_runs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,19 +34,11 @@ EXPERIMENTS = (
 )
 
 
-def load_rows():
-    if not RESULTS.exists():
+def load_rows(results_path=None):
+    path = Path(results_path) if results_path is not None else RESULTS
+    if not path.exists():
         return {}
-    with RESULTS.open(newline="", encoding="utf-8-sig") as handle:
-        rows = csv.DictReader(handle)
-        results = {}
-        for row in rows:
-            if row.get("split") != "val":
-                continue
-            if row["run_name"] in results:
-                raise ValueError(f"Duplicate validation result: {row['run_name']}")
-            results[row["run_name"]] = row
-        return results
+    return validation_runs(read_rows(path))
 
 
 def confirmation_jobs(rows):
@@ -134,21 +131,22 @@ def format_report(rows):
     return "\n".join(lines)
 
 
-def render_report(rows):
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text(format_report(rows), encoding="utf-8")
+def render_report(rows, report_path=None):
+    path = Path(report_path) if report_path is not None else REPORT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(format_report(rows), encoding="utf-8")
     complete = [item for item in (BASE, *EXPERIMENTS) if item[2] in rows]
-    print(f"Updated {REPORT.relative_to(ROOT)} ({len(complete)}/{1 + len(EXPERIMENTS)} configs).")
+    print(f"Updated {path} ({len(complete)}/{1 + len(EXPERIMENTS)} configs).")
 
 
-def run_jobs(rows, jobs, dry_run=False):
+def run_jobs(rows, jobs, dry_run=False, *, results_path=None, report_path=None):
     pending = [job for job in jobs if job[1] not in rows]
     if not pending:
         print("All requested runs already have validation results.")
         return
     if dry_run:
         for config, name, seed in pending:
-            print(" ".join(training_command(config, name, seed)))
+            print(" ".join(training_command(config, name, seed, results_path)))
         return
     if importlib.util.find_spec("torch") is None:
         raise SystemExit("PyTorch is unavailable. Run with --run on Kaggle GPU after installing requirements.txt.")
@@ -160,22 +158,29 @@ def run_jobs(rows, jobs, dry_run=False):
         log = ROOT / "outputs" / "logs" / f"{name}.csv"
         if log.exists():
             raise SystemExit(f"{log} exists without a result row. Inspect this run before retrying.")
-        command = training_command(config, name, seed)
+        command = training_command(config, name, seed, results_path)
         print("Running:", " ".join(command), flush=True)
         subprocess.run(command, cwd=ROOT, check=True)
-        rows = load_rows()
+        rows = load_rows(results_path)
         if name not in rows:
             raise SystemExit(f"Training {name} finished without a result row in results.csv.")
-        render_report(rows)
+        render_report(rows, report_path)
 
 
-def training_command(config, name, seed):
-    return [sys.executable, "scripts/train.py", "--config", f"configs/{config}",
-            "--seed", str(seed), "--run-name", name]
+def training_command(config, name, seed, results_path=None):
+    command = [sys.executable, "scripts/train.py", "--config", f"configs/{config}",
+               "--seed", str(seed), "--run-name", name]
+    if results_path is not None:
+        # train.py runs from ROOT; its YAML override must point to the caller's file.
+        path = Path(results_path).resolve().as_posix()
+        command.extend(["--override", "eval.results_csv=" + json.dumps(path, ensure_ascii=False)])
+    return command
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results-csv", type=Path, help="CSV dùng để đọc và ghi kết quả (mặc định: outputs/results.csv)")
+    parser.add_argument("--output-md", type=Path, help="Đường dẫn bảng độ nhạy (mặc định: outputs/sensitivity.md)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--run", action="store_true", help="Huấn luyện các cấu hình seed 42 còn thiếu trên CUDA GPU.")
     actions.add_argument("--confirm-best", action="store_true", help="Chạy seed 100 và 2026 cho cấu hình tốt nhất từ seed 42 nếu tăng Dice > 0.01.")
@@ -186,17 +191,19 @@ def main():
         parser.error("--only requires --run")
     if args.dry_run and not (args.run or args.confirm_best):
         parser.error("--dry-run requires --run or --confirm-best")
-    rows = load_rows()
+    rows = load_rows(args.results_csv)
     if args.run or args.confirm_best:
         if args.confirm_best:
             _, jobs = confirmation_jobs(rows)
         else:
             jobs = [(item[1], item[2], 42) for item in EXPERIMENTS
                     if not args.only or item[0] in args.only]
-        run_jobs(rows, jobs, args.dry_run)
-        rows = load_rows()
-    render_report(rows)
+        run_jobs(rows, jobs, args.dry_run, results_path=args.results_csv, report_path=args.output_md)
+        rows = load_rows(args.results_csv)
+    render_report(rows, args.output_md)
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

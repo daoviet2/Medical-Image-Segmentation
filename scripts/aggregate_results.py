@@ -21,13 +21,16 @@ import os
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 if __package__:
     from . import advanced_analysis, sensitivity
+    from .result_csv import read_rows, validation_runs
 else:
     import advanced_analysis
     import sensitivity
+    from result_csv import read_rows, validation_runs
 
 
 def calculate_mean_std(values: List[float]) -> Tuple[float, float]:
@@ -47,13 +50,7 @@ def load_results_csv(path: str) -> List[Dict[str, str]]:
     """Đọc toàn bộ các dòng từ file results.csv."""
     if not os.path.exists(path):
         return []
-    rows = []
-    with open(path, "r", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            if row.get("run_name"):
-                rows.append(row)
-    return rows
+    return [row for row in read_rows(path) if row.get("run_name")]
 
 
 def experiment_variant(run_name: str) -> str:
@@ -190,18 +187,16 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
         if size_match and size_match.group(1) != "256":
             m_key += f"_{size_match.group(1)}"
 
-        with open(file_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                cat = row.get("size_category", "").lower().strip()
-                if cat in ("small", "medium", "large"):
-                    try:
-                        d = float(row.get("dice", 0.0))
-                        iou = float(row.get("iou", 0.0))
-                        stratified[m_key][cat]["dice"].append(d)
-                        stratified[m_key][cat]["iou"].append(iou)
-                    except ValueError:
-                        continue
+        for row in read_rows(file_path):
+            cat = row.get("size_category", "").lower().strip()
+            if cat in ("small", "medium", "large"):
+                try:
+                    d = float(row.get("dice", 0.0))
+                    iou = float(row.get("iou", 0.0))
+                except ValueError:
+                    continue
+                stratified[m_key][cat]["dice"].append(d)
+                stratified[m_key][cat]["iou"].append(iou)
 
     return dict(stratified)
 
@@ -543,6 +538,7 @@ def plot_stratified_comparison(
     stratified: Dict[str, Dict[str, Dict[str, List[float]]]],
     grouped: Dict[str, Dict[str, Any]],
     output_path: str,
+    comparison_dir=None,
 ):
     """Vẽ biểu đồ so sánh phân tầng Macro Dice và số lượng tham số giữa U-Net Scratch và U-Net ResNet34."""
     try:
@@ -621,7 +617,9 @@ def plot_stratified_comparison(
     plt.savefig(output_path, dpi=200, bbox_inches="tight")
 
     # Lưu thêm vào thư mục outputs/ trực tiếp
-    alt_path = os.path.join(os.path.dirname(os.path.dirname(output_path)), "comparison_scratch_vs_resnet34.png")
+    if comparison_dir is None:
+        comparison_dir = os.path.dirname(os.path.dirname(output_path))
+    alt_path = os.path.join(comparison_dir, "comparison_scratch_vs_resnet34.png")
     try:
         if os.path.abspath(alt_path) != os.path.abspath(output_path):
             plt.savefig(alt_path, dpi=200, bbox_inches="tight")
@@ -712,12 +710,20 @@ def main():
     parser = argparse.ArgumentParser(description="Tổng hợp kết quả thí nghiệm qua các seed.")
     parser.add_argument("--results-csv", type=str, default="outputs/results.csv", help="Đường dẫn outputs/results.csv")
     parser.add_argument("--pred-dir", type=str, default="outputs/predictions", help="Thư mục chứa per-image CSV")
-    parser.add_argument("--output-md", type=str, default="outputs/aggregate_report.md", help="Đường dẫn xuất file Markdown")
-    parser.add_argument("--output-csv", type=str, default="outputs/aggregate_summary.csv", help="Đường dẫn xuất file CSV")
-    parser.add_argument("--output-plot", type=str, default="outputs/predictions/scratch_vs_resnet34_stratified_comparison.png", help="Đường dẫn xuất biểu đồ so sánh")
-    parser.add_argument("--charts-dir", default="outputs/predictions", help="Thư mục xuất biểu đồ loss và augmentation Tuần 4")
+    parser.add_argument("--output-dir", type=Path, help="Thư mục gốc cho bảng và hình (mặc định: outputs)")
+    parser.add_argument("--output-md", type=Path, help="Đường dẫn xuất file Markdown")
+    parser.add_argument("--output-csv", type=Path, help="Đường dẫn xuất file CSV")
+    parser.add_argument("--output-plot", type=Path, help="Đường dẫn xuất biểu đồ so sánh")
+    parser.add_argument("--charts-dir", type=Path, help="Thư mục xuất biểu đồ và bảng ghép cặp")
 
     args = parser.parse_args()
+    output_dir = args.output_dir or Path("outputs")
+    args.output_md = args.output_md or output_dir / "aggregate_report.md"
+    args.output_csv = args.output_csv or output_dir / "aggregate_summary.csv"
+    args.charts_dir = args.charts_dir or output_dir / "predictions"
+    args.output_plot = args.output_plot or output_dir / "predictions/scratch_vs_resnet34_stratified_comparison.png"
+    if args.output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Đọc dữ liệu
     rows = load_results_csv(args.results_csv)
@@ -725,12 +731,10 @@ def main():
         print(f"[Cảnh báo] File {args.results_csv} rỗng hoặc không tồn tại.")
         return
 
-    rows = [row for row in rows if row.get("split") == "val"]
+    study_rows = validation_runs(rows)
+    rows = list(study_rows.values())
     grouped = group_results_by_model(rows)
     stratified = load_stratified_per_image(args.pred_dir)
-    study_rows = {row["run_name"]: row for row in rows}
-    if len(study_rows) != len(rows):
-        raise ValueError("Duplicate validation run_name in results.csv")
 
     # 2. Xây dựng các bảng
     table1 = format_table_1(grouped)
@@ -819,8 +823,10 @@ Thời gian train phụ thuộc số epoch dừng sớm và điều kiện phầ
 
     # 4. Vẽ và lưu biểu đồ so sánh (nếu có dữ liệu phân tầng)
     if stratified:
-        plot_stratified_comparison(stratified, grouped, args.output_plot)
+        plot_stratified_comparison(stratified, grouped, args.output_plot, comparison_dir=args.output_dir)
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

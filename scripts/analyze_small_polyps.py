@@ -6,17 +6,10 @@ import math
 from pathlib import Path
 
 
-def read_by_id(path, split=None):
-    records = {}
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        for row in csv.DictReader(handle):
-            if split is not None and row["split"] != split:
-                continue
-            image_id = row["id"]
-            if not image_id or image_id in records:
-                raise ValueError(f"Missing or duplicate ID in {path}: {image_id!r}")
-            records[image_id] = row
-    return records
+if __package__:
+    from .result_csv import read_by_id
+else:
+    from result_csv import read_by_id
 
 
 def small_polyp_errors(paired_path, split_dir):
