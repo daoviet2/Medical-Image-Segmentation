@@ -32,12 +32,18 @@ def save_checkpoint(
     Returns:
         str: Đường dẫn file đã lưu.
     """
-    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
-    torch.save(state, filepath)
+    target_dir = os.path.dirname(os.path.abspath(filepath))
+    os.makedirs(target_dir, exist_ok=True)
+    tmp_filepath = f"{filepath}.tmp"
+    torch.save(state, tmp_filepath)
+    os.replace(tmp_filepath, filepath)
 
     if is_best and best_filepath:
-        os.makedirs(os.path.dirname(os.path.abspath(best_filepath)), exist_ok=True)
-        shutil.copyfile(filepath, best_filepath)
+        best_dir = os.path.dirname(os.path.abspath(best_filepath))
+        os.makedirs(best_dir, exist_ok=True)
+        tmp_best = f"{best_filepath}.tmp"
+        shutil.copyfile(filepath, tmp_best)
+        os.replace(tmp_best, best_filepath)
 
     return filepath
 

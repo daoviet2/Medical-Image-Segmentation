@@ -116,7 +116,10 @@ def main():
     print("\n" + "=" * 70)
     print("BẢNG TỔNG HỢP CHI PHÍ TÍNH TOÁN (BENCHMARK EFFICIENCY)")
     print("=" * 70)
-    print(df.to_markdown(index=False) if hasattr(df, "to_markdown") else df)
+    try:
+        print(df.to_markdown(index=False))
+    except ImportError:
+        print(df.to_string(index=False))
 
     out_dir = os.path.dirname(os.path.abspath(args.output_csv))
     os.makedirs(out_dir, exist_ok=True)
