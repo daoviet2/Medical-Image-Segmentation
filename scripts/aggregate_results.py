@@ -2,7 +2,7 @@
 
 Chức năng:
 - Đọc `outputs/results.csv` (danh sách các lần chạy với 20 cột chuẩn).
-- Nhóm theo kiến trúc mô hình và hàm loss `(model, loss, encoder_pretrained)`.
+- Nhóm validation theo mô hình, loss, pretrained, augmentation, kích thước và biến thể siêu tham số.
 - Tính trung bình và độ lệch chuẩn across-seeds:
   + Val Macro Dice (Mean ± Std)
   + Val Macro IoU (Mean ± Std)
@@ -18,9 +18,16 @@ import csv
 import glob
 import math
 import os
+import re
 import sys
 from collections import defaultdict
 from typing import Any, Dict, List, Tuple
+
+if __package__:
+    from . import advanced_analysis, sensitivity
+else:
+    import advanced_analysis
+    import sensitivity
 
 
 def calculate_mean_std(values: List[float]) -> Tuple[float, float]:
@@ -41,7 +48,7 @@ def load_results_csv(path: str) -> List[Dict[str, str]]:
     if not os.path.exists(path):
         return []
     rows = []
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
             if row.get("run_name"):
@@ -49,8 +56,16 @@ def load_results_csv(path: str) -> List[Dict[str, str]]:
     return rows
 
 
+def experiment_variant(run_name: str) -> str:
+    """Read the experiment suffix from the shared model_loss_s<seed>_<size> convention."""
+    match = re.search(r"_s\d+_\d+(?:_(.+))?$", run_name)
+    suffix = match.group(1) if match else None
+    parts = [part for part in (suffix or "").split("_") if part and part != "noaug"]
+    return "_".join(parts) or "baseline"
+
+
 def group_results_by_model(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, Any]]:
-    """Nhóm các lần chạy theo (model, loss, encoder_pretrained, image_size)."""
+    """Group validation runs with matching configuration and distinct seeds."""
     grouped = defaultdict(lambda: {
         "seeds": [],
         "run_names": [],
@@ -69,19 +84,27 @@ def group_results_by_model(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, An
     })
 
     for r in rows:
+        if r.get("split", "val") != "val":
+            continue
         model = r.get("model", "unknown")
         loss = r.get("loss", "bce_dice")
         pretrained = r.get("encoder_pretrained", "False")
         img_size = r.get("image_size", "256")
         use_aug = r.get("use_augmentation", "True")
+        variant = experiment_variant(r.get("run_name", ""))
         group_key = f"{model}_{loss}_pre{pretrained}_aug{use_aug}_{img_size}"
+        if variant != "baseline":
+            group_key += f"_{variant}"
 
         g = grouped[group_key]
+        if r.get("run_name") in g["run_names"] or (r.get("seed") and r["seed"] in g["seeds"]):
+            raise ValueError(f"Repeated validation run or seed in {group_key}: {r.get('run_name')}")
         g["model"] = model
         g["loss"] = loss
         g["encoder_pretrained"] = pretrained
         g["image_size"] = img_size
         g["use_augmentation"] = use_aug
+        g["variant"] = variant
         if g["n_params"] is None and r.get("n_params"):
             try:
                 g["n_params"] = int(r["n_params"])
@@ -160,6 +183,13 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
         else:
             m_key = filename.split("_val_per_image")[0]
 
+        variant = experiment_variant(filename.removesuffix("_val_per_image.csv"))
+        if variant != "baseline":
+            m_key += f"_{variant}"
+        size_match = re.search(r"_s\d+_(\d+)(?:_|$)", filename)
+        if size_match and size_match.group(1) != "256":
+            m_key += f"_{size_match.group(1)}"
+
         with open(file_path, "r", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
@@ -183,16 +213,18 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
         "Pretrained",
         "Augmentation",
         "Loss",
+        "Biến thể",
+        "Ảnh",
         "Số Seed",
         "Tham số",
         "Val Macro Dice (Mean ± Std)",
         "Val Macro IoU (Mean ± Std)",
         "Huấn luyện (phút)",
-        "Suy luận (ms/ảnh | FPS)",
+        "Suy luận (ms/ảnh / FPS)",
     ]
     lines = [
         "| " + " | ".join(headers) + " |",
-        "| " + " | ".join([":---", ":---:", ":---:", ":---:", ":---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
+        "| " + " | ".join([":---", ":---:", ":---:", ":---:", ":---:", "---:", ":---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
     ]
 
     for key, data in grouped.items():
@@ -219,6 +251,8 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
             pretrained_badge,
             aug_badge,
             f"`{data['loss']}`",
+            data.get("variant", "baseline"),
+            str(data["image_size"]),
             f"{n_seeds} ({', '.join(map(str, data['seeds']))})",
             n_params_str,
             dice_str,
@@ -256,7 +290,9 @@ def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
         aug_data = None
         noaug_data = None
         for k, v in grouped.items():
-            if v["model"] == m and v["loss"] == "bce_dice":
+            if (v["model"] == m and v["loss"] == "bce_dice"
+                    and v.get("variant", "baseline") == "baseline"
+                    and str(v["image_size"]) == "256"):
                 if str(v.get("use_augmentation", "True")).lower() == "true":
                     aug_data = v
                 else:
@@ -276,10 +312,10 @@ def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
                 f"`{m}`",
                 f"{aug_d_m:.4f} ± {aug_d_s:.4f}",
                 f"{noaug_d_m:.4f} ± {noaug_d_s:.4f}",
-                f"**{delta_d:+.4f}** ({delta_d*100:+.2f}%)",
+                f"**{delta_d:+.4f}** ({delta_d*100:+.2f} điểm phần trăm)",
                 f"{aug_i_m:.4f} ± {aug_i_s:.4f}",
                 f"{noaug_i_m:.4f} ± {noaug_i_s:.4f}",
-                f"**{delta_i:+.4f}** ({delta_i*100:+.2f}%)",
+                f"**{delta_i:+.4f}** ({delta_i*100:+.2f} điểm phần trăm)",
             ]
             lines.append("| " + " | ".join(row) + " |")
 
@@ -316,12 +352,12 @@ def format_table_2(stratified: Dict[str, Dict[str, Dict[str, List[float]]]]) -> 
 
         row = [
             f"`{model_name}`",
-            f"{s_d_m:.4f} ± {s_d_s:.4f} (n={len(cats['small']['dice'])})",
-            f"{m_d_m:.4f} ± {m_d_s:.4f} (n={len(cats['medium']['dice'])})",
-            f"{l_d_m:.4f} ± {l_d_s:.4f} (n={len(cats['large']['dice'])})",
-            f"{s_i_m:.4f} ± {s_i_s:.4f}",
-            f"{m_i_m:.4f} ± {m_i_s:.4f}",
-            f"{l_i_m:.4f} ± {l_i_s:.4f}",
+            f"{s_d_m:.4f} ± {s_d_s:.4f} (n={len(cats['small']['dice'])})" if cats['small']['dice'] else "N/A",
+            f"{m_d_m:.4f} ± {m_d_s:.4f} (n={len(cats['medium']['dice'])})" if cats['medium']['dice'] else "N/A",
+            f"{l_d_m:.4f} ± {l_d_s:.4f} (n={len(cats['large']['dice'])})" if cats['large']['dice'] else "N/A",
+            f"{s_i_m:.4f} ± {s_i_s:.4f}" if cats['small']['iou'] else "N/A",
+            f"{m_i_m:.4f} ± {m_i_s:.4f}" if cats['medium']['iou'] else "N/A",
+            f"{l_i_m:.4f} ± {l_i_s:.4f}" if cats['large']['iou'] else "N/A",
         ]
         lines.append("| " + " | ".join(row) + " |")
 
@@ -335,13 +371,15 @@ def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
         "Pretrained",
         "Augmentation",
         "Loss",
+        "Biến thể",
+        "Ảnh",
         "Best Epoch (Mean ± Std)",
         "Tổng Epoch Huấn Luyện",
         "Link Weights & Biases",
     ]
     lines = [
         "| " + " | ".join(headers) + " |",
-        "| " + " | ".join([":---", ":---:", ":---:", ":---:", "---:", "---:", ":---"]) + " |",
+        "| " + " | ".join([":---", ":---:", ":---:", ":---:", ":---:", "---:", "---:", "---:", ":---"]) + " |",
     ]
 
     for key, data in grouped.items():
@@ -357,6 +395,8 @@ def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
             pretrained_badge,
             aug_badge,
             f"`{data['loss']}`",
+            data.get("variant", "baseline"),
+            str(data["image_size"]),
             best_str,
             f"{epochs_m:.0f} epochs",
             wb_links,
@@ -386,7 +426,6 @@ def format_table_loss_comparison(
         "| " + " | ".join([":---", ":---:", "---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
     ]
 
-    loss_order = ["bce_dice", "focal", "tversky", "dice"]
     strat_key_map = {
         "bce_dice": "unet_resnet34",
         "focal": "unet_resnet34_focal",
@@ -398,7 +437,10 @@ def format_table_loss_comparison(
     base_dice = None
     loss_records = {}
     for k, v in grouped.items():
-        if v["model"] == "unet_resnet34" and str(v.get("use_augmentation", "True")).lower() == "true":
+        if (v["model"] == "unet_resnet34"
+                and str(v.get("use_augmentation", "True")).lower() == "true"
+                and v.get("variant", "baseline") == "baseline"
+                and str(v["image_size"]) == "256"):
             l_name = v["loss"]
             loss_records[l_name] = v
             if l_name == "bce_dice" and v["dice_scores"]:
@@ -407,9 +449,8 @@ def format_table_loss_comparison(
     if len(loss_records) <= 1:
         return "_(Chưa có kết quả của các hàm loss bổ sung focal, tversky, dice trong results.csv)_"
 
+    loss_order = sorted(loss_records, key=lambda name: calculate_mean_std(loss_records[name]["dice_scores"])[0], reverse=True)
     for l_name in loss_order:
-        if l_name not in loss_records:
-            continue
         data = loss_records[l_name]
         n_seeds = len(data["seeds"])
         d_m, d_s = calculate_mean_std(data["dice_scores"])
@@ -419,7 +460,7 @@ def format_table_loss_comparison(
             delta_str = "Mốc (Baseline)"
         else:
             diff = d_m - base_dice
-            delta_str = f"**{diff:+.4f}** ({diff*100:+.2f}%)"
+            delta_str = f"**{diff:+.4f}** ({diff*100:+.2f} điểm phần trăm)"
 
         s_key = strat_key_map.get(l_name, f"unet_resnet34_{l_name}")
         cats = stratified.get(s_key, {})
@@ -454,6 +495,7 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
         "encoder_pretrained",
         "use_augmentation",
         "image_size",
+        "variant",
         "n_seeds",
         "seeds",
         "n_params",
@@ -482,13 +524,14 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
                 "encoder_pretrained": data["encoder_pretrained"],
                 "use_augmentation": data.get("use_augmentation", "True"),
                 "image_size": data["image_size"],
+                "variant": data.get("variant", "baseline"),
                 "n_seeds": len(data["seeds"]),
                 "seeds": ";".join(map(str, data["seeds"])),
                 "n_params": data["n_params"],
                 "dice_mean": round(dice_m, 4),
-                "dice_std": round(dice_s, 4),
+                "dice_std": round(dice_s, 4) if len(data["seeds"]) > 1 else "",
                 "iou_mean": round(iou_m, 4),
-                "iou_std": round(iou_s, 4),
+                "iou_std": round(iou_s, 4) if len(data["seeds"]) > 1 else "",
                 "train_time_min_mean": round(time_m, 2),
                 "infer_ms_per_img_mean": round(infer_m, 2),
                 "best_epoch_mean": round(best_m, 1),
@@ -590,6 +633,81 @@ def plot_stratified_comparison(
     print(f"[Xuất file] Đã cập nhật Biểu đồ đối chiếu: {os.path.abspath(alt_path)}")
 
 
+def plot_week4_comparisons(grouped, output_dir):
+    """Export loss error bars and the architecture/augmentation Dice heatmap."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("[Biểu đồ] Cần matplotlib để xuất biểu đồ Tuần 4.")
+        return []
+
+    baseline = [data for data in grouped.values()
+                if data.get("variant", "baseline") == "baseline" and str(data["image_size"]) == "256"]
+    losses = [data for data in baseline if data["model"] == "unet_resnet34"
+              and str(data["use_augmentation"]).lower() == "true"
+              and str(data["encoder_pretrained"]).lower() == "true"]
+    losses.sort(key=lambda data: calculate_mean_std(data["dice_scores"])[0], reverse=True)
+    os.makedirs(output_dir, exist_ok=True)
+    charts = []
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
+    if losses:
+        fig, axes = plt.subplots(1, 2, figsize=(12, 5), layout="constrained")
+        for axis, metric, title in zip(axes, ("dice_scores", "iou_scores"), ("Validation Dice", "Validation IoU")):
+            scores = [calculate_mean_std(data[metric]) for data in losses]
+            positions = list(range(len(losses)))
+            axis.bar(positions, [score[0] for score in scores],
+                     yerr=[score[1] for score in scores], capsize=5, color="#3d738f", alpha=0.9)
+            axis.set_xticks(positions, [data["loss"] for data in losses])
+            axis.set_ylim(0, 1.03)
+            axis.set_title(title)
+            axis.set_ylabel("Mean score")
+            axis.grid(axis="y", alpha=0.2)
+            for position, (average, deviation) in enumerate(scores):
+                axis.text(position, average + deviation + 0.02, f"{average:.4f}", ha="center")
+        fig.suptitle("U-Net ResNet34 · baseline hyperparameters · augmentation enabled")
+        fig.supxlabel("Error bars show sample SD across seeds (ddof=1)")
+        path = os.path.join(output_dir, "loss_comparison_charts.png")
+        fig.savefig(path, dpi=200)
+        plt.close(fig)
+        print(f"[Xuất file] {path}")
+        charts.append(("So sánh loss", path))
+
+    models = [model for model in ("unet_scratch", "unet_resnet34")
+              if any(data["model"] == model and data["loss"] == "bce_dice" for data in baseline)]
+    if models:
+        values, labels = [], []
+        for model in models:
+            row, row_labels = [], []
+            for augmented in (False, True):
+                data = next((item for item in baseline if item["model"] == model
+                             and item["loss"] == "bce_dice"
+                             and (str(item["use_augmentation"]).lower() == "true") == augmented), None)
+                average, deviation = calculate_mean_std(data["dice_scores"]) if data else (math.nan, math.nan)
+                row.append(average)
+                row_labels.append(f"{average:.4f}\n± {deviation:.4f}\nn={len(data['seeds'])}" if data else "N/A")
+            values.append(row)
+            labels.append(row_labels)
+        fig, axis = plt.subplots(figsize=(8, 5), layout="constrained")
+        heatmap = axis.imshow(values, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+        axis.set_xticks([0, 1], ["Augmentation off", "Augmentation on"])
+        axis.set_yticks(range(len(models)), [model.replace("_", " ") for model in models])
+        axis.set_title("Validation Dice · BCE+Dice · baseline hyperparameters")
+        for row in range(len(models)):
+            for column in range(2):
+                axis.text(column, row, labels[row][column], ha="center", va="center",
+                          color="white" if values[row][column] > 0.6 else "black")
+        fig.colorbar(heatmap, ax=axis, label="Mean Dice across seeds")
+        fig.supxlabel("Mean ± sample SD across seeds (ddof=1)")
+        path = os.path.join(output_dir, "augmentation_comparison_charts.png")
+        fig.savefig(path, dpi=200)
+        plt.close(fig)
+        print(f"[Xuất file] {path}")
+        charts.append(("Ảnh hưởng augmentation", path))
+    return charts
+
+
 def main():
     parser = argparse.ArgumentParser(description="Tổng hợp kết quả thí nghiệm qua các seed.")
     parser.add_argument("--results-csv", type=str, default="outputs/results.csv", help="Đường dẫn outputs/results.csv")
@@ -597,6 +715,7 @@ def main():
     parser.add_argument("--output-md", type=str, default="outputs/aggregate_report.md", help="Đường dẫn xuất file Markdown")
     parser.add_argument("--output-csv", type=str, default="outputs/aggregate_summary.csv", help="Đường dẫn xuất file CSV")
     parser.add_argument("--output-plot", type=str, default="outputs/predictions/scratch_vs_resnet34_stratified_comparison.png", help="Đường dẫn xuất biểu đồ so sánh")
+    parser.add_argument("--charts-dir", default="outputs/predictions", help="Thư mục xuất biểu đồ loss và augmentation Tuần 4")
 
     args = parser.parse_args()
 
@@ -606,8 +725,12 @@ def main():
         print(f"[Cảnh báo] File {args.results_csv} rỗng hoặc không tồn tại.")
         return
 
+    rows = [row for row in rows if row.get("split") == "val"]
     grouped = group_results_by_model(rows)
     stratified = load_stratified_per_image(args.pred_dir)
+    study_rows = {row["run_name"]: row for row in rows}
+    if len(study_rows) != len(rows):
+        raise ValueError("Duplicate validation run_name in results.csv")
 
     # 2. Xây dựng các bảng
     table1 = format_table_1(grouped)
@@ -615,23 +738,71 @@ def main():
     table3 = format_table_3(grouped)
     table4 = format_table_ablation_aug(grouped)
     table5 = format_table_loss_comparison(grouped, stratified)
+    sensitivity_text = sensitivity.format_report(study_rows).split("\n", 1)[1]
+    sensitivity_text = sensitivity_text.replace("\n### ", "\n##### ").replace("\n## ", "\n#### ")
+    single_seed = sum(len(data["seeds"]) == 1 for data in grouped.values())
+    charts = plot_week4_comparisons(grouped, args.charts_dir)
+    paired_seeds, paired_images = advanced_analysis.paired_validation_images(rows, args.pred_dir)
+    paired_table = advanced_analysis.format_paired_image_analysis(paired_seeds, paired_images)
+    advanced_analysis.export_paired_images(paired_images, args.charts_dir)
+    charts.extend(advanced_analysis.plot_advanced_comparisons(rows, grouped, paired_images, args.charts_dir))
+    chart_links = []
+    for title, path in charts:
+        relative_path = os.path.relpath(path, os.path.dirname(os.path.abspath(args.output_md)))
+        chart_links.append(f"![{title}]({relative_path.replace(os.sep, '/')})")
+    charts_text = "\n\n".join(chart_links) or "Biểu đồ chưa được tạo. Kiểm tra dữ liệu đầu vào và thư viện matplotlib."
 
     report_content = f"""# Báo Cáo Tổng Hợp Kết Quả Thí Nghiệm (Across Seeds)
 
+Tổng hợp {len(rows)} run validation thành {len(grouped)} nhóm cấu hình, gồm {single_seed} nhóm có một seed.
+Biến thể siêu tham số được xác định từ hậu tố run_name theo quy ước của dự án, vì CSV gốc có 20 cột và chưa lưu riêng LR, batch size, scheduler.
+Các giá trị ± ở bảng chính là độ lệch chuẩn mẫu giữa seed (ddof=1). Nhóm một seed được ghi kèm seed, cột std trong CSV tổng hợp để trống.
+
 ### 1. Bảng Hiệu Năng Chính (Val Macro Dice & IoU - Mean ± Std)
+
 {table1}
 
 ### 2. Phân Tầng Hiệu Năng Theo Kích Thước Polyp (Validation Set)
+
+Điểm trung bình và std bên dưới được tính trên các lượt ảnh trong per-image CSV hiện có. n là số lượt ảnh qua các seed.
+Các biến thể tinh chỉnh hiện chưa có per-image CSV trong bộ dữ liệu được cung cấp. Bảng này phản ánh các cấu hình có dữ liệu chi tiết.
+
 {table2}
 
 ### 3. Tốc Độ Hội Tụ & Đường Link Weights & Biases
+
 {table3}
 
 ### 4. Ablation Study: Đánh Giá Ảnh Hưởng Của Data Augmentation
+
+So sánh các cấu hình baseline ở ảnh 256×256. Chênh lệch được tính bằng điểm có augmentation trừ điểm tắt augmentation.
+
 {table4}
 
 ### 5. So Sánh 4 Hàm Mất Mát (Loss Comparison) Trên U-Net ResNet34 Pretrained
+
+Xếp hạng theo Dice trung bình với augmentation bật, siêu tham số baseline và ảnh 256×256.
+
 {table5}
+
+### 6. Khảo sát và xác nhận siêu tham số
+{sensitivity_text}
+
+### 7. Biểu đồ so sánh
+
+{charts_text}
+
+### 8. Phân tích ghép cặp Scratch và ResNet34 theo ảnh
+
+{paired_table}
+
+### 9. Diễn giải các biểu đồ nâng cao
+
+Biểu đồ từng seed nối kết quả baseline và lr1e4 của cùng seed trên tập validation. Hướng đi của mỗi đường cho thấy mức thay đổi ở seed đó.
+Biểu đồ từng ảnh dùng baseline BCE+Dice có augmentation, ảnh 256×256. Điểm phía trên đường chéo có Dice ResNet34 cao hơn Scratch trên cùng ảnh sau khi lấy trung bình qua các seed ghép cặp.
+
+Biểu đồ hiệu năng–thời gian chỉ dùng các nhóm có ít nhất ba seed. Đường Pareto thể hiện ranh giới quan sát giữa thời gian train thấp và Dice cao.
+Thời gian train phụ thuộc số epoch dừng sớm và điều kiện phần cứng của từng lần chạy. Mỗi điểm biểu diễn các số đo đã ghi trong CSV.
 """
 
     print("=" * 80)

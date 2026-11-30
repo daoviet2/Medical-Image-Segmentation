@@ -62,7 +62,7 @@ def confirmation_jobs(rows):
     return best, jobs
 
 
-def render_report(rows):
+def format_report(rows):
     lines = [
         "# Độ nhạy siêu tham số U-Net ResNet34",
         "",
@@ -107,9 +107,22 @@ def render_report(rows):
                 for metric in ("dice_mean", "iou_mean"):
                     a = [float(r[metric]) for r in base_rows]
                     b = [float(r[metric]) for r in tuned_rows]
-                    lines.append(f"{metric}: baseline {mean(a):.4f} ± {stdev(a):.4f}; "
-                                 f"{best_label} {mean(b):.4f} ± {stdev(b):.4f}; Δ = {mean(b)-mean(a):+.4f}.")
-                lines.append("Độ lệch chuẩn ở đây được tính giữa 3 seed (ddof=1); chưa có kiểm định ý nghĩa thống kê.")
+                    lines.append(f"{metric} của baseline đạt {mean(a):.4f} ± {stdev(a):.4f}, "
+                                 f"{best_label} đạt {mean(b):.4f} ± {stdev(b):.4f}, Δ = {mean(b)-mean(a):+.4f} "
+                                 f"({100 * (mean(b)-mean(a)):+.2f} điểm phần trăm).")
+                lines.extend(["", "Độ lệch chuẩn được tính giữa 3 seed (ddof=1). Chưa có kiểm định ý nghĩa thống kê."])
+                lines.extend(["", "### Nhận xét xác nhận ba seed", ""])
+                for baseline, tuned in zip(base_rows, tuned_rows):
+                    delta_dice = float(tuned["dice_mean"]) - float(baseline["dice_mean"])
+                    delta_iou = float(tuned["iou_mean"]) - float(baseline["iou_mean"])
+                    seed = tuned.get("seed") or tuned["run_name"].split("_s")[-1].split("_")[0]
+                    lines.append(f"Seed {seed} có Δ Dice {delta_dice:+.4f} và Δ IoU {delta_iou:+.4f} so với baseline cùng seed.")
+                    if tuned.get("best_epoch") and tuned.get("epochs_run"):
+                        lines.append(f"Run tinh chỉnh seed {seed} đạt checkpoint tốt nhất ở epoch {tuned['best_epoch']}, "
+                                     f"chạy tổng cộng {tuned['epochs_run']} epoch, train {tuned['train_time_min']} phút.")
+                    lines.append("")
+                lines.extend(["", "Mức tăng trong khảo sát seed 42 và mức tăng trung bình ba seed có phạm vi đánh giá khác nhau. "
+                              "Các chênh lệch giữa seed cần được trình bày cùng kết quả trung bình khi đối chiếu cấu hình."])
             else:
                 lines.extend(["", "Cần đủ seed 100 và 2026 trước khi kết luận cải thiện trên nhiều seed.",
                               "Lệnh chạy trên Kaggle GPU: `python scripts/sensitivity.py --confirm-best`."])
@@ -118,8 +131,13 @@ def render_report(rows):
     else:
         lines.append(f"Đã có {len(complete)}/{1 + len(EXPERIMENTS)} cấu hình. Chưa chọn cấu hình tốt nhất khi còn thiếu kết quả.")
     lines.append("")
+    return "\n".join(lines)
+
+
+def render_report(rows):
     REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text("\n".join(lines), encoding="utf-8")
+    REPORT.write_text(format_report(rows), encoding="utf-8")
+    complete = [item for item in (BASE, *EXPERIMENTS) if item[2] in rows]
     print(f"Updated {REPORT.relative_to(ROOT)} ({len(complete)}/{1 + len(EXPERIMENTS)} configs).")
 
 
