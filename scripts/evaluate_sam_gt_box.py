@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import cv2
 
 from src.datasets.kvasir import build_dataloader
 from src.datasets.transforms import denormalize_image
@@ -52,7 +53,7 @@ def main():
     model = sam_model_registry["vit_b"](checkpoint=str(args.checkpoint))
     predictor = SamPredictor(model.to(args.device).eval())
 
-    run_name = f"sam_vit_b_gt_box_{data['image_size']}"
+    run_name = f"sam_vit_b_gt_box_clean1px_{data['image_size']}"
     if args.limit is not None:
         run_name += f"_n{args.limit}"
 
@@ -71,7 +72,23 @@ def main():
         image = np.ascontiguousarray(
             denormalize_image(sample["image"], mean=data["mean"], std=data["std"])
         )
-        box = sample["bbox"].numpy()
+        mask = sample["mask"][0].numpy().astype(np.uint8)
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+            mask, connectivity=8
+        )
+        
+        component_ids = np.arange(1, num_labels)
+        valid_ids = component_ids[stats[1:, cv2.CC_STAT_AREA] > 1]
+        
+        if len(valid_ids) == 0:
+            valid_ids = component_ids
+        
+        prompt_mask = np.isin(labels, valid_ids)
+        ys, xs = np.where(prompt_mask)
+        box = np.array(
+            [xs.min(), ys.min(), xs.max(), ys.max()],
+            dtype=np.float32,
+        )
 
         predictor.set_image(image, image_format="RGB")
         masks, _, _ = predictor.predict(box=box, multimask_output=False)
