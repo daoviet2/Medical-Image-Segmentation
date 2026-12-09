@@ -46,7 +46,23 @@ class SegFormerSegmentation(nn.Module):
             try:
                 config = SegformerConfig.from_pretrained(model_name, num_labels=num_classes)
             except Exception:
-                config = SegformerConfig(num_labels=num_classes)
+                name_lower = str(model_name).lower()
+                if "mit-b2" in name_lower or "b2" in name_lower:
+                    config = SegformerConfig(
+                        num_labels=num_classes,
+                        num_encoder_blocks=4,
+                        depths=[3, 4, 6, 3],
+                        sr_ratios=[8, 4, 2, 1],
+                        hidden_sizes=[64, 128, 320, 512],
+                        patch_sizes=[7, 3, 3, 3],
+                        strides=[4, 2, 2, 2],
+                        num_attention_heads=[1, 2, 5, 8],
+                        mlp_ratios=[4, 4, 4, 4],
+                        decoder_hidden_size=768,
+                        drop_path_rate=0.1,
+                    )
+                else:
+                    config = SegformerConfig(num_labels=num_classes)
             self.model = SegformerForSemanticSegmentation(config)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -88,7 +104,7 @@ def _build_segformer_b0(model_cfg: Dict[str, Any]) -> nn.Module:
 
 @register_model("segformer_b2")
 def _build_segformer_b2(model_cfg: Dict[str, Any]) -> nn.Module:
-    """Khởi tạo kiến trúc SegFormer MiT-B2 (~24.7M tham số)."""
+    """Khởi tạo kiến trúc SegFormer MiT-B2 (~27.4M tham số với decoder_hidden_size=768 của nvidia/mit-b2)."""
     pretrained = model_cfg.get("encoder_pretrained", True)
     pretrained_name = model_cfg.get("pretrained_name", "nvidia/mit-b2")
     num_classes = model_cfg.get("num_classes", 1)
