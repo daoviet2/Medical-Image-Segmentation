@@ -1,5 +1,3 @@
-"""Reproduce the CNN validation tables and figures from saved runs."""
-
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,14 +9,11 @@ if __package__:
 else:
     from result_csv import read_rows, validation_runs
 
-
 ROOT = Path(__file__).resolve().parents[1]
-
 
 def run_script(name, *arguments):
     subprocess.run([sys.executable, str(ROOT / "scripts" / name), *map(str, arguments)],
                    cwd=ROOT, check=True)
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -41,7 +36,7 @@ def main():
     runs = validation_runs(read_rows(results))
     if not runs:
         parser.error(f"No validation runs in {results}")
-    # Week-four baseline, loss and no-augmentation runs have per-image measurements.
+
     required = [predictions / f"{name}_val_per_image.csv" for name in runs
                 if name.endswith(("_256", "_256_noaug"))]
     for path in [*required, *(p for p in assets if p is not None)]:
@@ -49,7 +44,7 @@ def main():
             parser.error(f"Missing input: {path}")
 
     output.mkdir(parents=True, exist_ok=True)
-    # Build from raw CSVs in an empty directory, including when repeating a run.
+
     with TemporaryDirectory(dir=output) as temporary:
         stage = Path(temporary)
         cases = stage / "predictions"
@@ -68,7 +63,6 @@ def main():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 path.replace(destination)
     print(f"Reproduced CNN validation outputs in {output}")
-
 
 if __name__ == "__main__":
     main()

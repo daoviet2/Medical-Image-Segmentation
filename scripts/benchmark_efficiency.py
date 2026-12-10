@@ -1,11 +1,3 @@
-"""Script đo lường và so sánh chi phí tính toán (Parameters, Latency, FPS, GPU Memory).
-
-Phục vụ nhiệm vụ của TV2:
-- So sánh U-Net (scratch), U-Net (ResNet34), SegFormer-B0, SegFormer-B2.
-- Đo thời gian suy luận (latency ms/ảnh) và thông lượng (FPS).
-- Xuất bảng Markdown / CSV tổng hợp để đưa vào báo cáo và slide thuyết trình.
-"""
-
 import argparse
 import os
 import sys
@@ -32,22 +24,22 @@ def benchmark_model(
     model.eval()
     dummy_input = torch.randn(batch_size, 3, image_size, image_size, device=device)
 
-    # Đo số tham số
+
     n_params = count_parameters(model)
     n_params_m = round(n_params / 1e6, 2)
 
-    # Warmup
+
     with torch.no_grad():
         for _ in range(warmup_runs):
             _ = model(dummy_input)
         if device.type == "cuda":
             torch.cuda.synchronize()
 
-    # Reset max memory tracker
+
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
 
-    # Benchmark latency
+
     times = []
     with torch.no_grad():
         for _ in range(test_runs):
@@ -56,7 +48,7 @@ def benchmark_model(
             if device.type == "cuda":
                 torch.cuda.synchronize()
             t1 = time.perf_counter()
-            times.append((t1 - t0) * 1000.0)  # ms cho cả batch
+            times.append((t1 - t0) * 1000.0)
 
     avg_latency_batch_ms = sum(times) / len(times)
     latency_per_img_ms = avg_latency_batch_ms / batch_size

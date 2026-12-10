@@ -1,18 +1,8 @@
-"""Nhật ký huấn luyện: CSV cục bộ và Weights & Biases (WandB).
-
-Cung cấp:
-- CSVLogger: Ghi log chi tiết theo từng epoch ra file CSV cục bộ bằng thư viện chuẩn `csv`.
-- ExperimentLogger: Điều phối đồng thời CSV cục bộ và Weights & Biases;
-- append_result: Ghi một dòng kết quả tóm tắt vào outputs/results.csv theo đúng định dạng nhóm.
-"""
-
 import csv
 import datetime
 import os
 import subprocess
 from typing import Any, Dict, List, Optional, Union
-
-
 
 EPOCH_LOG_COLUMNS = [
     "epoch",
@@ -26,7 +16,6 @@ EPOCH_LOG_COLUMNS = [
     "gpu_mem_mb",
     "is_best",
 ]
-
 
 RESULT_COLUMNS = [
     "run_name",
@@ -51,9 +40,7 @@ RESULT_COLUMNS = [
     "git_commit",
 ]
 
-
 def get_git_commit() -> str:
-    """Lấy mã băm commit Git hiện tại (short hash), nếu không có trả về 'unknown'."""
     try:
         commit = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -63,14 +50,11 @@ def get_git_commit() -> str:
     except Exception:
         return "unknown"
 
-
 class CSVLogger:
-    """Ghi nhận tiến trình huấn luyện theo từng epoch ra file CSV bằng module `csv` chuẩn."""
 
     def __init__(self, log_filepath: str):
         self.filepath = log_filepath
         os.makedirs(os.path.dirname(os.path.abspath(self.filepath)), exist_ok=True)
-
 
         file_exists = os.path.exists(self.filepath) and os.path.getsize(self.filepath) > 0
         if not file_exists:
@@ -79,15 +63,12 @@ class CSVLogger:
                 writer.writerow(EPOCH_LOG_COLUMNS)
 
     def log(self, metrics: Dict[str, Any]) -> None:
-        """Ghi một dòng dữ liệu epoch vào file CSV."""
         row = [metrics.get(col, "") for col in EPOCH_LOG_COLUMNS]
         with open(self.filepath, "a", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(row)
 
-
 class ExperimentLogger:
-    """Bộ ghi nhật ký kết hợp CSV cục bộ và Weights & Biases (WandB)."""
 
     def __init__(
         self,
@@ -111,11 +92,9 @@ class ExperimentLogger:
         self.csv_logger: Optional[CSVLogger] = None
         self.wandb_run = None
 
-
         if self.use_csv:
             csv_path = os.path.join(self.log_dir, f"{run_name}.csv")
             self.csv_logger = CSVLogger(csv_path)
-
 
         if self.use_wandb and self.wandb_mode != "disabled":
             try:
@@ -138,13 +117,10 @@ class ExperimentLogger:
                 self.wandb_run = None
 
     def log_epoch(self, metrics: Dict[str, Any]) -> None:
-        """Ghi nhận chỉ số của một epoch vào CSV và WandB."""
-
         if self.csv_logger is not None:
             self.csv_logger.log(metrics)
 
         epoch = metrics.get("epoch", 1)
-
 
         if self.wandb_run is not None:
             try:
@@ -163,7 +139,6 @@ class ExperimentLogger:
         artifact_name: Optional[str] = None,
         aliases: Optional[List[str]] = None,
     ) -> None:
-        """Đẩy file checkpoint mô hình (.pth) lên WandB Artifacts."""
         if self.wandb_run is not None and os.path.exists(checkpoint_path):
             try:
                 import wandb
@@ -180,7 +155,6 @@ class ExperimentLogger:
                 print(f"[Cảnh báo Logger] Không thể đẩy artifact lên WandB ({e}).")
 
     def close(self) -> None:
-        """Đóng an toàn luồng ghi nhật ký WandB."""
         if self.wandb_run is not None:
             try:
                 import wandb
@@ -189,14 +163,7 @@ class ExperimentLogger:
                 pass
             self.wandb_run = None
 
-
 def append_result(filepath: str, result_dict: Dict[str, Any]) -> None:
-    """Ghi thêm một dòng kết quả hoàn thành thí nghiệm vào file results.csv.
-
-    Args:
-        filepath (str): Đường dẫn tới outputs/results.csv.
-        result_dict (dict): Từ điển kết quả chứa các trường định nghĩa trong RESULT_COLUMNS.
-    """
     os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
     file_exists = os.path.exists(filepath) and os.path.getsize(filepath) > 0
 

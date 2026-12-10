@@ -1,5 +1,3 @@
-"""Rank small validation polyps by mean Dice for each baseline U-Net."""
-
 import argparse
 import csv
 import math

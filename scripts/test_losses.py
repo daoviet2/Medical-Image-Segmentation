@@ -1,9 +1,6 @@
 import math
-
 import torch
-
 from src.losses import build_loss
-
 
 def main():
     target = torch.tensor([[[[1.0, 0.0], [0.0, 0.0]]]])

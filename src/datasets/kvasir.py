@@ -1,12 +1,3 @@
-"""Dataset và DataLoader cho bài toán phân đoạn polyp nội soi Kvasir-SEG.
-
-Cung cấp:
-- KvasirSegDataset: Đọc ảnh RGB và mask grayscale, áp dụng transforms đồng bộ,
-  khử nhiễu nén JPEG biên mask (chỉ trả về nhãn {0.0, 1.0} với shape [1, H, W]),
-  trích xuất Bounding Box hỗ trợ SAM, và trả về dictionary chuẩn hóa.
-- build_dataloader & get_dataloaders: Khởi tạo DataLoader chuẩn cho Train, Val, Test.
-"""
-
 import os
 import sys
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -24,9 +15,8 @@ from src.datasets.transforms import (
     get_val_transforms,
 )
 
-
 def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
-    """Tự động dò tìm thư mục gốc Kvasir-SEG trên Kaggle (/kaggle/input), máy cục bộ hoặc thư mục làm việc."""
+
     def _is_valid_kvasir_dir(path: str) -> bool:
         img_dir = os.path.join(path, "images")
         msk_dir = os.path.join(path, "masks")
@@ -37,7 +27,6 @@ def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
     if _is_valid_kvasir_dir(data_root):
         return data_root
 
-
     kaggle_input = "/kaggle/input"
     if os.path.isdir(kaggle_input):
         base_depth = kaggle_input.rstrip(os.sep).count(os.sep)
@@ -47,7 +36,6 @@ def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
                 continue
             if "images" in dirs and "masks" in dirs and _is_valid_kvasir_dir(root):
                 return root
-
 
     candidates = (
         "./Kvasir-SEG",
@@ -63,17 +51,7 @@ def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
 
     return data_root
 
-
 class KvasirSegDataset(Dataset):
-    """PyTorch Dataset cho tập dữ liệu phân đoạn Kvasir-SEG.
-
-    Attributes:
-        split (str): "train", "val" hoặc "test".
-        data_root (str): Đường dẫn thư mục Kvasir-SEG chứa images/ và masks/.
-        split_dir (str): Đường dẫn thư mục chứa các file train.txt, val.txt, test.txt.
-        transforms (Optional[Callable]): Pipeline Albumentations biến đổi ảnh và mask.
-        return_bbox (bool): Tự động trích xuất bounding box [xmin, ymin, xmax, ymax] cho SAM.
-    """
 
     def __init__(
         self,
@@ -91,7 +69,6 @@ class KvasirSegDataset(Dataset):
         assert split in ("train", "val", "test"), f"Split '{split}' không hợp lệ (phải là 'train', 'val' hoặc 'test')."
         self.split = split
 
-
         data_root = resolve_kvasir_root(data_root)
 
         self.data_root = data_root
@@ -99,7 +76,6 @@ class KvasirSegDataset(Dataset):
         self.return_bbox = return_bbox
         self.mean = mean
         self.std = std
-
 
         split_file = os.path.join(split_dir, f"{split}.txt")
         if not os.path.exists(split_file):
@@ -109,7 +85,6 @@ class KvasirSegDataset(Dataset):
 
         with open(split_file, "r", encoding="utf-8") as f:
             self.sample_ids: List[str] = [line.strip() for line in f if line.strip()]
-
 
         if transforms is not None:
             self.transforms = transforms
@@ -141,36 +116,21 @@ class KvasirSegDataset(Dataset):
         return len(self.sample_ids)
 
     def __getitem__(self, idx: int) -> Dict[str, Any]:
-        """Tải một mẫu dữ liệu theo chỉ số idx.
-
-        Returns:
-            dict: {
-                "image": Tensor[3, H, W] (float32, đã chuẩn hóa theo ImageNet),
-                "mask": Tensor[1, H, W] (float32, nhị phân tuyệt đối {0.0, 1.0}),
-                "id": str (ID mẫu ảnh),
-                "orig_size": Tensor[2] (kích thước ban đầu [height, width]),
-                "bbox": Tensor[4] ([xmin, ymin, xmax, ymax])
-            }
-        """
         stem = self.sample_ids[idx]
         img_path = os.path.join(self.images_dir, f"{stem}.jpg")
         mask_path = os.path.join(self.masks_dir, f"{stem}.jpg")
-
 
         img_bgr = cv2.imread(img_path)
         if img_bgr is None:
             raise FileNotFoundError(f"Không thể đọc file ảnh: '{img_path}'")
         image = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
 
-
         mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
         if mask is None:
             raise FileNotFoundError(f"Không thể đọc file mask: '{mask_path}'")
 
-
         orig_h, orig_w = image.shape[:2]
         orig_size = torch.tensor([orig_h, orig_w], dtype=torch.long)
-
 
         if self.transforms is not None:
             transformed = self.transforms(image=image, mask=mask)
@@ -180,8 +140,6 @@ class KvasirSegDataset(Dataset):
             image_tensor = torch.from_numpy(image).permute(2, 0, 1).float()
             mask_data = mask
 
-
-
         if isinstance(mask_data, torch.Tensor):
             if mask_data.max() > 1.0:
                 mask_tensor = (mask_data > 127.5).float()
@@ -190,10 +148,8 @@ class KvasirSegDataset(Dataset):
         else:
             mask_tensor = torch.from_numpy((mask_data > 127).astype(np.float32))
 
-
         if mask_tensor.ndim == 2:
             mask_tensor = mask_tensor.unsqueeze(0)
-
 
         if self.return_bbox:
             ys, xs = torch.where(mask_tensor[0] > 0.5)
@@ -215,24 +171,12 @@ class KvasirSegDataset(Dataset):
             "bbox": bbox,
         }
 
-
 def build_dataloader(
     split: str,
     config: Dict[str, Any],
     shuffle: Optional[bool] = None,
     drop_last: Optional[bool] = None,
 ) -> DataLoader:
-    """Tạo DataLoader cho một split dựa trên file cấu hình.
-
-    Args:
-        split (str): "train", "val" hoặc "test".
-        config (dict): Dictionary cấu hình từ configs/base.yaml.
-        shuffle (bool, optional): Có trộn ngẫu nhiên hay không (mặc định: True cho train, False cho val/test).
-        drop_last (bool, optional): Có bỏ batch cuối không đủ kích thước hay không.
-
-    Returns:
-        DataLoader: PyTorch DataLoader đã cấu hình.
-    """
     data_cfg = config.get("data", {})
     data_root = data_cfg.get("data_root", "./Kvasir-SEG")
     split_dir = data_cfg.get("split_dir", "./splits")
@@ -260,8 +204,6 @@ def build_dataloader(
     if drop_last is None:
         drop_last = (split == "train")
 
-
-
     loader = DataLoader(
         dataset,
         batch_size=batch_size,
@@ -272,9 +214,7 @@ def build_dataloader(
     )
     return loader
 
-
 def get_dataloaders(config: Dict[str, Any]) -> Tuple[DataLoader, DataLoader, DataLoader]:
-    """Khởi tạo đồng thời bộ 3 DataLoader: (train_loader, val_loader, test_loader)."""
     train_loader = build_dataloader("train", config)
     val_loader = build_dataloader("val", config, shuffle=False, drop_last=False)
     test_loader = build_dataloader("test", config, shuffle=False, drop_last=False)

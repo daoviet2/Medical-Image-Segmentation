@@ -1,13 +1,3 @@
-
-"""Script kiểm tra toàn vẹn bộ dữ liệu Kvasir-SEG và chia tập phân tầng (Stratified Split) cố định 80/10/10.
-
-- Kiểm tra khớp 1-1 giữa 1000 ảnh (images/*.jpg), 1000 mask (masks/*.jpg) và kavsir_bboxes.json.
-- Kiểm tra tính duy nhất qua mã băm MD5 để ngăn chặn rò rỉ dữ liệu (data leakage).
-- Tính tỷ lệ diện tích polyp (polyp_ratio) và phân tầng kích thước (small < 5%, 5% <= medium < 20%, large >= 20%).
-- Chia tập StratifiedShuffleSplit cố định với seed=42 thành 800 train / 100 val / 100 test.
-- Xuất kết quả ra splits/train.txt, splits/val.txt, splits/test.txt và splits/metadata.csv.
-"""
-
 import argparse
 import hashlib
 import json
@@ -15,7 +5,6 @@ import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
-
 
 if sys.platform == "win32":
     try:
@@ -29,14 +18,11 @@ import pandas as pd
 from PIL import Image
 from sklearn.model_selection import StratifiedShuffleSplit
 
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-
 def check_and_download_data(data_root: str) -> str:
-    """Kiểm tra thư mục dữ liệu (bao gồm /kaggle/input), nếu chưa có thì kích hoạt tải tự động."""
     from src.datasets.kvasir import resolve_kvasir_root
 
     resolved = resolve_kvasir_root(data_root)
@@ -54,9 +40,7 @@ def check_and_download_data(data_root: str) -> str:
             )
     return resolved
 
-
 def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tuple[List[str], Dict]:
-    """Kiểm tra toàn vẹn bộ dữ liệu: khớp stem 1-1, kích thước khớp, và mã băm duy nhất."""
     img_files = sorted([f for f in os.listdir(img_dir) if f.lower().endswith(".jpg")])
     mask_files = sorted([f for f in os.listdir(mask_dir) if f.lower().endswith(".jpg")])
 
@@ -70,13 +54,11 @@ def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tup
 
     print(f"[Integrity] Đối chiếu 1-1 thành công: {len(img_stems)} cặp ảnh và mask khớp nhau hoàn hảo.")
 
-
     bboxes = {}
     if os.path.exists(bbox_path):
         with open(bbox_path, "r", encoding="utf-8") as f:
             bboxes = json.load(f)
         print(f"[Integrity] Tải thành công {len(bboxes)} thông tin bounding box từ {bbox_path}.")
-
 
     hashes = {}
     duplicates = []
@@ -96,9 +78,7 @@ def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tup
 
     return img_stems, bboxes
 
-
 def compute_metadata(stems: List[str], img_dir: str, mask_dir: str, bboxes: Dict) -> pd.DataFrame:
-    """Tính diện tích polyp, số lượng polyp và phân tầng kích thước cho từng mẫu."""
     records = []
     print(f"[Metadata] Đang tính toán kích thước và tỷ lệ diện tích polyp trên {len(stems)} ảnh...")
 
@@ -106,16 +86,12 @@ def compute_metadata(stems: List[str], img_dir: str, mask_dir: str, bboxes: Dict
         img_path = os.path.join(img_dir, f"{stem}.jpg").replace("\\", "/")
         mask_path = os.path.join(mask_dir, f"{stem}.jpg").replace("\\", "/")
 
-
         mask = Image.open(mask_path).convert("L")
         w, h = mask.size
         mask_np = np.array(mask)
 
-
         polyp_pixels = int((mask_np > 127).sum())
         polyp_ratio = polyp_pixels / float(h * w)
-
-
 
         if polyp_ratio < 0.05:
             cat = "small"
@@ -142,15 +118,12 @@ def compute_metadata(stems: List[str], img_dir: str, mask_dir: str, bboxes: Dict
     print(f"[Metadata] Hoàn thành trích xuất metadata cho {len(df)} mẫu.")
     return df
 
-
 def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
                              train_count: int = 800,
                              val_count: int = 100,
                              test_count: int = 100) -> pd.DataFrame:
-    """Thực hiện chia tập 2 giai đoạn bảo đảm phân tầng kích thước polyp chính xác."""
     total = len(df)
     assert train_count + val_count + test_count == total, f"Tổng số mẫu không khớp: {train_count} + {val_count} + {test_count} != {total}"
-
 
     sss1 = StratifiedShuffleSplit(n_splits=1, test_size=test_count, random_state=seed)
     train_val_idx, test_idx = next(sss1.split(df, df["size_category"]))
@@ -158,23 +131,19 @@ def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
     train_val_df = df.iloc[train_val_idx].copy()
     test_df = df.iloc[test_idx].copy()
 
-
     sss2 = StratifiedShuffleSplit(n_splits=1, test_size=val_count, random_state=seed)
     train_sub_idx, val_sub_idx = next(sss2.split(train_val_df, train_val_df["size_category"]))
 
     train_df = train_val_df.iloc[train_sub_idx].copy()
     val_df = train_val_df.iloc[val_sub_idx].copy()
 
-
     df = df.copy()
     df.loc[df["id"].isin(train_df["id"]), "split"] = "train"
     df.loc[df["id"].isin(val_df["id"]), "split"] = "val"
     df.loc[df["id"].isin(test_df["id"]), "split"] = "test"
 
-
     cols = ["id", "split", "size_category", "polyp_ratio", "num_polyps", "polyp_pixels", "height", "width", "image_path", "mask_path"]
     df = df[cols]
-
 
     train_ids = set(df[df["split"] == "train"]["id"])
     val_ids = set(df[df["split"] == "val"]["id"])
@@ -189,9 +158,7 @@ def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
 
     return df
 
-
 def save_splits(df: pd.DataFrame, output_dir: str) -> None:
-    """Lưu trữ danh sách split ra các file text và metadata.csv."""
     os.makedirs(output_dir, exist_ok=True)
 
     for split_name in ["train", "val", "test"]:
@@ -206,19 +173,17 @@ def save_splits(df: pd.DataFrame, output_dir: str) -> None:
     df.to_csv(csv_path, index=False, encoding="utf-8")
     print(f"[Save] Xuất metadata đầy đủ {len(df)} mẫu vào '{csv_path}'.")
 
-
 def print_summary_report(df: pd.DataFrame) -> None:
-    """In bảng thống kê chi tiết tỷ lệ phân phối và số lượng polyp."""
     print("\n" + "=" * 70)
     print(" BÁO CÁO PHÂN PHỐI DỮ LIỆU KVASIR-SEG (STRATIFIED 80/10/10)")
     print("=" * 70)
-    
+
     summary = pd.crosstab(df["split"], df["size_category"], margins=True)
     summary_pct = pd.crosstab(df["split"], df["size_category"], normalize="index") * 100
 
     print("\n--- Số lượng ảnh theo kích thước polyp ---")
     print(summary)
-    
+
     print("\n--- Tỷ lệ phần trăm (%) theo từng tập ---")
     print(summary_pct.round(2).to_string())
 
@@ -226,7 +191,6 @@ def print_summary_report(df: pd.DataFrame) -> None:
     poly_dist = pd.crosstab(df["split"], df["num_polyps"], margins=True)
     print(poly_dist)
     print("=" * 70 + "\n")
-
 
 def main():
     parser = argparse.ArgumentParser(description="Chia tập phân tầng Kvasir-SEG cố định 80/10/10")
@@ -238,30 +202,23 @@ def main():
     parser.add_argument("--test_count", type=int, default=100, help="Số lượng mẫu tập Test (mặc định: 100)")
     args = parser.parse_args()
 
-
     data_root = check_and_download_data(args.data_root)
     img_dir = os.path.join(data_root, "images")
     mask_dir = os.path.join(data_root, "masks")
     bbox_path = os.path.join(data_root, "kavsir_bboxes.json")
 
-
     stems, bboxes = verify_dataset_integrity(img_dir, mask_dir, bbox_path)
 
-
     df = compute_metadata(stems, img_dir, mask_dir, bboxes)
-
 
     df_split = perform_stratified_split(df, seed=args.seed,
                                         train_count=args.train_count,
                                         val_count=args.val_count,
                                         test_count=args.test_count)
 
-
     save_splits(df_split, args.output_dir)
 
-
     print_summary_report(df_split)
-
 
 if __name__ == "__main__":
     main()

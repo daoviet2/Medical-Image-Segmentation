@@ -1,5 +1,3 @@
-"""Dataset definitions and preprocessing transforms."""
-
 from .kvasir import KvasirSegDataset, build_dataloader, get_dataloaders
 from .transforms import (
     DEFAULT_MEAN,

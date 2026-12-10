@@ -1,10 +1,3 @@
-"""Create representative successful and failed SAM predictions for one split.
-
-For each polyp-size category, the script selects the highest- and lowest-Dice
-samples from a completed SAM per-image CSV, reruns SAM with the established
-GT-box prompt, and saves image/GT/prediction/overlay panels.
-"""
-
 import argparse
 from pathlib import Path
 
@@ -19,12 +12,9 @@ from src.datasets.transforms import denormalize_image
 from src.utils.config import load_config
 from src.utils.vis import save_prediction_visualization
 
-
 SIZE_CATEGORIES = ("small", "medium", "large")
 
-
 def make_gt_box(mask: torch.Tensor) -> np.ndarray:
-    """Build the established SAM prompt box while ignoring isolated one-pixel noise."""
     mask_array = mask.squeeze(0).numpy().astype(np.uint8)
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
         mask_array, connectivity=8
@@ -37,9 +27,7 @@ def make_gt_box(mask: torch.Tensor) -> np.ndarray:
     ys, xs = np.where(np.isin(labels, valid_ids))
     return np.array([xs.min(), ys.min(), xs.max(), ys.max()], dtype=np.float32)
 
-
 def save_contact_sheet(records: list[dict], output_path: Path) -> None:
-    """Combine saved panels into one labeled figure for the report or slides."""
     images = [Image.open(record["path"]).convert("RGB") for record in records]
     cell_width = max(image.width for image in images)
     cell_height = max(image.height for image in images)
@@ -59,7 +47,6 @@ def save_contact_sheet(records: list[dict], output_path: Path) -> None:
         draw.text((8, y + 14), caption, fill="black", font=ImageFont.load_default())
 
     canvas.save(output_path)
-
 
 @torch.inference_mode()
 def main() -> None:
@@ -129,7 +116,6 @@ def main() -> None:
     contact_sheet = output_dir / f"sam_{args.split}_{suffix}_success_failure_cases.png"
     save_contact_sheet(records, contact_sheet)
     print(f"Saved {contact_sheet}")
-
 
 if __name__ == "__main__":
     main()

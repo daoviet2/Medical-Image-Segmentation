@@ -8,17 +8,11 @@ try:
 except ImportError:
     HAS_TORCH = False
 
-
 def seed_everything(seed: int = 42) -> None:
-    """Cố định seed ngẫu nhiên cho toàn bộ pipeline để đảm bảo khả năng tái lập (reproducibility).
-    
-    Args:
-        seed (int): Giá trị seed (mặc định: 42).
-    """
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
-    
+
     if HAS_TORCH:
         torch.manual_seed(seed)
         if torch.cuda.is_available():

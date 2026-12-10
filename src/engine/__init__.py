@@ -1,5 +1,3 @@
-"""Training, validation loops, metrics and checkpointing."""
-
 from .evaluator import evaluate
 from .trainer import Trainer, build_optimizer, build_scheduler
 

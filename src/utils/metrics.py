@@ -1,52 +1,19 @@
-"""Thước đo đánh giá phân đoạn ảnh y tế: Dice Similarity Coefficient (DSC) & IoU (Jaccard).
-
-Quy chuẩn đánh giá của dự án:
-- Tính riêng từng ảnh (Sample-wise Macro Dice & IoU):
-    Dice_i = 2 * |P_i ∩ G_i| / (|P_i| + |G_i|)
-    IoU_i  = |P_i ∩ G_i| / (|P_i ∪ G_i|)
-  Trong đó:
-    - P_i là mặt nạ nhị phân dự đoán sau khi áp sigmoid và ngưỡng (ngưỡng mặc định 0.5).
-    - G_i là mặt nạ nhị phân ground truth {0, 1}.
-- Quy ước trường hợp rỗng (empty sets):
-    - Nếu cả P_i và G_i đều rỗng (|P_i| = 0 và |G_i| = 0): dự đoán chính xác tuyệt đối -> Dice = 1.0, IoU = 1.0.
-    - Nếu G_i rỗng nhưng P_i có điểm ảnh (False Positive): Dice = 0.0, IoU = 0.0.
-    - Nếu G_i có điểm ảnh nhưng P_i rỗng (False Negative): Dice = 0.0, IoU = 0.0.
-- MetricTracker:
-    Thu thập kết quả từng ảnh (kèm sample ID) trong quá trình đánh giá val/test,
-    tính mean ± std của toàn tập, và hỗ trợ xuất danh sách chi tiết từng ảnh để
-    phân tích theo kích thước tổn thương (small, medium, large).
-"""
-
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import torch
-
 
 def dice_iou_per_sample(
     logits: torch.Tensor,
     targets: torch.Tensor,
     threshold: float = 0.5,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Tính Macro Dice và IoU cho từng ảnh độc lập trong batch.
-
-    Args:
-        logits (torch.Tensor): Tensor [B, 1, H, W] hoặc [B, H, W] raw logit (chưa qua sigmoid).
-        targets (torch.Tensor): Tensor [B, 1, H, W] hoặc [B, H, W] nhãn nhị phân {0.0, 1.0}.
-        threshold (float): Ngưỡng phân lớp xác suất sau sigmoid (mặc định: 0.5).
-
-    Returns:
-        Tuple[torch.Tensor, torch.Tensor]:
-            - dice_scores: 1D Tensor [B] chứa điểm Dice của từng ảnh.
-            - iou_scores:  1D Tensor [B] chứa điểm IoU của từng ảnh.
-    """
     if logits.ndim == 4:
         logits = logits.squeeze(1)
     if targets.ndim == 4:
         targets = targets.squeeze(1)
 
     assert logits.shape == targets.shape, f"Lệch shape giữa logits {logits.shape} và targets {targets.shape}"
-
 
     probs = torch.sigmoid(logits.float())
     preds = (probs >= threshold).float()
@@ -71,7 +38,6 @@ def dice_iou_per_sample(
         un = union[i].item()
 
         if cp == 0 and cg == 0:
-
             dice[i] = 1.0
             iou[i] = 1.0
         elif (cp + cg) == 0:
@@ -83,19 +49,12 @@ def dice_iou_per_sample(
 
     return dice, iou
 
-
 class MetricTracker:
-    """Tích lũy chỉ số Dice và IoU theo từng ảnh phục vụ báo cáo và phân tích lỗi.
-
-    Lưu trữ kết quả từng mẫu dạng:
-        [{"id": "...", "dice": 0.85, "iou": 0.74}, ...]
-    """
 
     def __init__(self):
         self.reset()
 
     def reset(self) -> None:
-        """Xóa toàn bộ điểm đã tích lũy."""
         self.records: List[Dict[str, Union[str, float]]] = []
 
     def update(
@@ -104,13 +63,6 @@ class MetricTracker:
         iou_scores: Union[torch.Tensor, np.ndarray, List[float]],
         sample_ids: Optional[List[str]] = None,
     ) -> None:
-        """Thêm kết quả một batch vào tracker.
-
-        Args:
-            dice_scores: Mảng hoặc Tensor [B] điểm Dice.
-            iou_scores: Mảng hoặc Tensor [B] điểm IoU.
-            sample_ids: Danh sách tên/mã ID của từng ảnh trong batch (tùy chọn).
-        """
         if isinstance(dice_scores, torch.Tensor):
             dice_scores = dice_scores.detach().cpu().numpy().tolist()
         elif isinstance(dice_scores, np.ndarray):
@@ -133,17 +85,6 @@ class MetricTracker:
             })
 
     def compute(self) -> Dict[str, float]:
-        """Tính trung bình (mean) và độ lệch chuẩn (std) của toàn bộ các mẫu đã thu thập.
-
-        Returns:
-            dict: {
-                "dice_mean": float,
-                "dice_std": float,
-                "iou_mean": float,
-                "iou_std": float,
-                "count": int
-            }
-        """
         if not self.records:
             return {
                 "dice_mean": 0.0,
@@ -156,7 +97,6 @@ class MetricTracker:
         dices = [r["dice"] for r in self.records]
         ious = [r["iou"] for r in self.records]
 
-
         ddof = 1 if len(self.records) > 1 else 0
 
         return {
@@ -168,6 +108,4 @@ class MetricTracker:
         }
 
     def get_records(self) -> List[Dict[str, Union[str, float]]]:
-        """Trả về toàn bộ danh sách kết quả chi tiết từng ảnh."""
         return list(self.records)
-

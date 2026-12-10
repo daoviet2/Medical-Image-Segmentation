@@ -1,13 +1,9 @@
-"""CSV readers shared by the CNN validation analysis scripts."""
-
 import csv
 from pathlib import Path
-
 
 def read_rows(path):
     with Path(path).open(encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
-
 
 def read_by_id(path, split=None):
     records = {}
@@ -21,7 +17,6 @@ def read_by_id(path, split=None):
             raise ValueError(f"Duplicate image ID {image_id} in {path}")
         records[image_id] = row
     return records
-
 
 def validation_runs(rows):
     runs = {}

@@ -1,18 +1,3 @@
-"""Script tự động đọc và tổng hợp kết quả thí nghiệm qua các seed.
-
-Chức năng:
-- Đọc `outputs/results.csv` (danh sách các lần chạy với 20 cột chuẩn).
-- Nhóm validation theo mô hình, loss, pretrained, augmentation, kích thước và biến thể siêu tham số.
-- Tính trung bình và độ lệch chuẩn across-seeds:
-  + Val Macro Dice (Mean ± Std)
-  + Val Macro IoU (Mean ± Std)
-  + Thời gian huấn luyện (phút) và Tốc độ suy luận (ms/ảnh, FPS)
-  + Epoch hội tụ tối ưu (best_epoch)
-- Đọc các file `outputs/predictions/*_val_per_image.csv` để tổng hợp hiệu năng phân tầng
-  theo kích thước polyp (small: <5%, medium: 5%-20%, large: >=20%).
-- Xuất bảng định dạng Markdown (chuẩn bị đưa vào báo cáo và slide) và file CSV tổng hợp.
-"""
-
 import argparse
 import csv
 import glob
@@ -32,9 +17,8 @@ else:
     import sensitivity
     from result_csv import read_rows, validation_runs
 
-
 def calculate_mean_std(values: List[float]) -> Tuple[float, float]:
-    """Tính trung bình (mean) và độ lệch chuẩn mẫu (sample std, ddof=1)."""
+
     if not values:
         return 0.0, 0.0
     n = len(values)
@@ -45,24 +29,21 @@ def calculate_mean_std(values: List[float]) -> Tuple[float, float]:
     std_val = math.sqrt(variance)
     return mean_val, std_val
 
-
 def load_results_csv(path: str) -> List[Dict[str, str]]:
-    """Đọc toàn bộ các dòng từ file results.csv."""
+
     if not os.path.exists(path):
         return []
     return [row for row in read_rows(path) if row.get("run_name")]
 
-
 def experiment_variant(run_name: str) -> str:
-    """Read the experiment suffix from the shared model_loss_s<seed>_<size> convention."""
+
     match = re.search(r"_s\d+_\d+(?:_(.+))?$", run_name)
     suffix = match.group(1) if match else None
     parts = [part for part in (suffix or "").split("_") if part and part != "noaug"]
     return "_".join(parts) or "baseline"
 
-
 def group_results_by_model(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, Any]]:
-    """Group validation runs with matching configuration and distinct seeds."""
+
     grouped = defaultdict(lambda: {
         "seeds": [],
         "run_names": [],
@@ -128,19 +109,8 @@ def group_results_by_model(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, An
 
     return dict(grouped)
 
-
 def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, List[float]]]]:
-    """Đọc tất cả các file per-image CSV và phân nhóm theo mô hình và kích thước polyp.
-    
-    Trả về cấu trúc:
-    {
-        model_name: {
-            'small': {'dice': [...], 'iou': [...]},
-            'medium': {'dice': [...], 'iou': [...]},
-            'large': {'dice': [...], 'iou': [...]}
-        }
-    }
-    """
+
     if not os.path.isdir(pred_dir):
         return {}
 
@@ -154,7 +124,7 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
     for file_path in csv_files:
         filename = os.path.basename(file_path)
         is_noaug = "_noaug" in filename
-        # Suy ra loại mô hình và hàm loss từ tiền tố file name
+
         if "unet_scratch" in filename:
             if "_focal_" in filename:
                 m_key = "unet_scratch_focal_noaug" if is_noaug else "unet_scratch_focal"
@@ -200,9 +170,8 @@ def load_stratified_per_image(pred_dir: str) -> Dict[str, Dict[str, Dict[str, Li
 
     return dict(stratified)
 
-
 def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
-    """Tạo Bảng 1: Kết quả chính (Mean ± Std qua các seed)."""
+
     headers = [
         "Mô hình",
         "Pretrained",
@@ -259,9 +228,8 @@ def format_table_1(grouped: Dict[str, Dict[str, Any]]) -> str:
 
     return "\n".join(lines)
 
-
 def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
-    """Tạo Bảng Ablation Study: So sánh đối đầu giữa Có và Không có Data Augmentation."""
+
     headers = [
         "Kiến trúc",
         "Có Augmentation (Dice)",
@@ -276,12 +244,11 @@ def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
         "| " + " | ".join([":---", "---:", "---:", "---:", "---:", "---:", "---:"]) + " |",
     ]
 
-    # Tìm các cặp (model, loss) có cả aug=True và aug=False
     models_checked = ["unet_scratch", "unet_resnet34", "segformer_b0"]
     has_ablation_data = False
 
     for m in models_checked:
-        # Lọc cấu hình aug và noaug cho loss bce_dice
+
         aug_data = None
         noaug_data = None
         for k, v in grouped.items():
@@ -319,9 +286,8 @@ def format_table_ablation_aug(grouped: Dict[str, Dict[str, Any]]) -> str:
 
     return "\n".join(lines)
 
-
 def format_table_2(stratified: Dict[str, Dict[str, Dict[str, List[float]]]]) -> str:
-    """Tạo Bảng 2: Phân tầng theo kích thước polyp (Small, Medium, Large)."""
+
     headers = [
         "Mô hình",
         "Small Dice (<5%)",
@@ -358,9 +324,8 @@ def format_table_2(stratified: Dict[str, Dict[str, Dict[str, List[float]]]]) -> 
 
     return "\n".join(lines)
 
-
 def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
-    """Tạo Bảng 3: Chi tiết tốc độ hội tụ (Best Epoch vs Epochs Run)."""
+
     headers = [
         "Mô hình",
         "Pretrained",
@@ -381,7 +346,7 @@ def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
         best_m, best_s = calculate_mean_std(data["best_epochs"])
         epochs_m, _ = calculate_mean_std(data["epochs_run"])
         pretrained_badge = "Có" if str(data["encoder_pretrained"]).lower() == "true" else "Không"
-        aug_badge = "✅ Bật" if str(data.get("use_augmentation", "True")).lower() == "true" else "❌ Tắt (NoAug)"
+        aug_badge = "Bật" if str(data.get("use_augmentation", "True")).lower() == "true" else "Tắt (NoAug)"
         wb_links = ", ".join([f"[Run]({url})" for url in data["wandb_urls"] if url]) or "N/A"
 
         best_str = f"Epoch {best_m:.1f} ± {best_s:.1f}" if len(data["best_epochs"]) > 1 else f"Epoch {int(best_m)}"
@@ -400,12 +365,11 @@ def format_table_3(grouped: Dict[str, Dict[str, Any]]) -> str:
 
     return "\n".join(lines)
 
-
 def format_table_loss_comparison(
     grouped: Dict[str, Dict[str, Any]],
     stratified: Dict[str, Dict[str, Dict[str, List[float]]]],
 ) -> str:
-    """Tạo Bảng 5: So sánh đối đầu 4 hàm Loss (bce_dice, focal, tversky, dice) trên U-Net ResNet34 Pretrained."""
+
     headers = [
         "Hàm Mất Mát (Loss)",
         "Số Seed",
@@ -428,7 +392,6 @@ def format_table_loss_comparison(
         "dice": "unet_resnet34_dice",
     }
 
-    # Tìm baseline bce_dice của unet_resnet34 (use_augmentation=True)
     base_dice = None
     loss_records = {}
     for k, v in grouped.items():
@@ -481,9 +444,8 @@ def format_table_loss_comparison(
 
     return "\n".join(lines)
 
-
 def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
-    """Xuất bảng tổng hợp ra file CSV phẳng."""
+
     fieldnames = [
         "model",
         "loss",
@@ -533,14 +495,13 @@ def export_aggregate_csv(grouped: Dict[str, Dict[str, Any]], output_path: str):
             })
     print(f"[Xuất file] Đã lưu CSV tổng hợp vào: {os.path.abspath(output_path)}")
 
-
 def plot_stratified_comparison(
     stratified: Dict[str, Dict[str, Dict[str, List[float]]]],
     grouped: Dict[str, Dict[str, Any]],
     output_path: str,
     comparison_dir=None,
 ):
-    """Vẽ biểu đồ so sánh phân tầng Macro Dice và số lượng tham số giữa U-Net Scratch và U-Net ResNet34."""
+
     try:
         import os
         import tempfile
@@ -567,7 +528,6 @@ def plot_stratified_comparison(
 
     fig, axes = plt.subplots(1, 2, figsize=(15, 5))
 
-    # Biểu đồ 1: Macro Dice theo phân tầng kích thước polyp
     x = [0, 1, 2]
     width = 0.35
     x_s = [i - width / 2 for i in x]
@@ -587,7 +547,6 @@ def plot_stratified_comparison(
         axes[0].text(x_s[i], s_means[i] + 0.02, f"{s_means[i]:.3f}", ha="center", fontsize=9, fontweight="bold")
         axes[0].text(x_r[i], r_means[i] + 0.02, f"{r_means[i]:.3f}", ha="center", fontsize=9, fontweight="bold")
 
-    # Biểu đồ 2: So sánh số tham số mô hình (Triệu tham số - M)
     scratch_param = 31.04
     resnet_param = 24.44
     for k, v in grouped.items():
@@ -616,7 +575,6 @@ def plot_stratified_comparison(
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     plt.savefig(output_path, dpi=200, bbox_inches="tight")
 
-    # Lưu thêm vào thư mục outputs/ trực tiếp
     if comparison_dir is None:
         comparison_dir = os.path.dirname(os.path.dirname(output_path))
     alt_path = os.path.join(comparison_dir, "comparison_scratch_vs_resnet34.png")
@@ -630,9 +588,8 @@ def plot_stratified_comparison(
     print(f"[Xuất file] Đã lưu Biểu đồ so sánh vào: {os.path.abspath(output_path)}")
     print(f"[Xuất file] Đã cập nhật Biểu đồ đối chiếu: {os.path.abspath(alt_path)}")
 
-
 def plot_week4_comparisons(grouped, output_dir):
-    """Export loss error bars and the architecture/augmentation Dice heatmap."""
+
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -705,7 +662,6 @@ def plot_week4_comparisons(grouped, output_dir):
         charts.append(("Ảnh hưởng augmentation", path))
     return charts
 
-
 def main():
     parser = argparse.ArgumentParser(description="Tổng hợp kết quả thí nghiệm qua các seed.")
     parser.add_argument("--results-csv", type=str, default="outputs/results.csv", help="Đường dẫn outputs/results.csv")
@@ -725,7 +681,6 @@ def main():
     if args.output_dir is not None:
         output_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Đọc dữ liệu
     rows = load_results_csv(args.results_csv)
     if not rows:
         print(f"[Cảnh báo] File {args.results_csv} rỗng hoặc không tồn tại.")
@@ -736,7 +691,6 @@ def main():
     grouped = group_results_by_model(rows)
     stratified = load_stratified_per_image(args.pred_dir)
 
-    # 2. Xây dựng các bảng
     table1 = format_table_1(grouped)
     table2 = format_table_2(stratified) if stratified else "_(Chưa có file per-image CSV nào trong outputs/predictions)_"
     table3 = format_table_3(grouped)
@@ -813,7 +767,6 @@ Thời gian train phụ thuộc số epoch dừng sớm và điều kiện phầ
     print(report_content)
     print("=" * 80)
 
-    # 3. Ghi file
     os.makedirs(os.path.dirname(os.path.abspath(args.output_md)), exist_ok=True)
     with open(args.output_md, "w", encoding="utf-8") as f:
         f.write(report_content)
@@ -821,10 +774,8 @@ Thời gian train phụ thuộc số epoch dừng sớm và điều kiện phầ
 
     export_aggregate_csv(grouped, args.output_csv)
 
-    # 4. Vẽ và lưu biểu đồ so sánh (nếu có dữ liệu phân tầng)
     if stratified:
         plot_stratified_comparison(stratified, grouped, args.output_plot, comparison_dir=args.output_dir)
-
 
 if __name__ == "__main__":
     if sys.platform == "win32":

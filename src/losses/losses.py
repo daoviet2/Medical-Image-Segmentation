@@ -6,7 +6,6 @@ from torch.nn import functional as F
 
 from . import register_loss
 
-
 def _binary_inputs(logits, targets):
     if logits.ndim == 4 and logits.shape[1] == 1:
         logits = logits.squeeze(1)
@@ -19,7 +18,6 @@ def _binary_inputs(logits, targets):
         )
 
     return logits.float(), targets.float()
-
 
 class FocalLoss(nn.Module):
     def __init__(self, alpha=0.25, gamma=2.0):
@@ -34,10 +32,8 @@ class FocalLoss(nn.Module):
         bce = F.binary_cross_entropy_with_logits(logits, targets, reduction="none")
         alpha_t = self.alpha * targets + (1 - self.alpha) * (1 - targets)
 
-
         error_prob = (-torch.expm1(-bce)).clamp_min(torch.finfo(bce.dtype).tiny)
         return (alpha_t * error_prob.pow(self.gamma) * bce).mean()
-
 
 class TverskyLoss(nn.Module):
     def __init__(self, alpha=0.3, beta=0.7, smooth=1.0):
@@ -61,14 +57,12 @@ class TverskyLoss(nn.Module):
         )
         return (1 - score).mean()
 
-
 @register_loss("focal")
 def _build_focal(params):
     return FocalLoss(
         alpha=float(params.get("alpha", 0.25)),
         gamma=float(params.get("gamma", 2.0)),
     )
-
 
 @register_loss("tversky")
 def _build_tversky(params):

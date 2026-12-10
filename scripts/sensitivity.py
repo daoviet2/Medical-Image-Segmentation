@@ -1,10 +1,3 @@
-"""Run and summarize the seed-42 U-Net ResNet34 hyperparameter study.
-
-Run on Kaggle GPU: python scripts/sensitivity.py --run
-Confirm the best variant: python scripts/sensitivity.py --confirm-best
-Summarize imported results locally: python scripts/sensitivity.py
-"""
-
 import argparse
 import importlib.util
 import json
@@ -17,7 +10,6 @@ if __package__:
     from .result_csv import read_rows, validation_runs
 else:
     from result_csv import read_rows, validation_runs
-
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "outputs" / "results.csv"
@@ -33,16 +25,13 @@ EXPERIMENTS = (
     ("none", "unet_resnet34_bce_dice_none.yaml", BASE_NAME + "_none", "3e-4", "8", "none"),
 )
 
-
 def load_rows(results_path=None):
     path = Path(results_path) if results_path is not None else RESULTS
     if not path.exists():
         return {}
     return validation_runs(read_rows(path))
 
-
 def confirmation_jobs(rows):
-    """Select on seed 42 only; confirmation seeds never change this choice."""
     experiments = (BASE, *EXPERIMENTS)
     missing = [item[2] for item in experiments if item[2] not in rows]
     if missing:
@@ -57,7 +46,6 @@ def confirmation_jobs(rows):
         for seed in (100, 2026)
     ]
     return best, jobs
-
 
 def format_report(rows):
     lines = [
@@ -130,14 +118,12 @@ def format_report(rows):
     lines.append("")
     return "\n".join(lines)
 
-
 def render_report(rows, report_path=None):
     path = Path(report_path) if report_path is not None else REPORT
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(format_report(rows), encoding="utf-8")
     complete = [item for item in (BASE, *EXPERIMENTS) if item[2] in rows]
     print(f"Updated {path} ({len(complete)}/{1 + len(EXPERIMENTS)} configs).")
-
 
 def run_jobs(rows, jobs, dry_run=False, *, results_path=None, report_path=None):
     pending = [job for job in jobs if job[1] not in rows]
@@ -166,16 +152,13 @@ def run_jobs(rows, jobs, dry_run=False, *, results_path=None, report_path=None):
             raise SystemExit(f"Training {name} finished without a result row in results.csv.")
         render_report(rows, report_path)
 
-
 def training_command(config, name, seed, results_path=None):
     command = [sys.executable, "scripts/train.py", "--config", f"configs/{config}",
                "--seed", str(seed), "--run-name", name]
     if results_path is not None:
-        # train.py runs from ROOT; its YAML override must point to the caller's file.
         path = Path(results_path).resolve().as_posix()
         command.extend(["--override", "eval.results_csv=" + json.dumps(path, ensure_ascii=False)])
     return command
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -201,7 +184,6 @@ def main():
         run_jobs(rows, jobs, args.dry_run, results_path=args.results_csv, report_path=args.output_md)
         rows = load_rows(args.results_csv)
     render_report(rows, args.output_md)
-
 
 if __name__ == "__main__":
     if sys.platform == "win32":

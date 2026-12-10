@@ -1,5 +1,3 @@
-"""Regression checks for confirmation run isolation and across-seed reporting."""
-
 import contextlib
 import csv
 import io
@@ -10,7 +8,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import sensitivity as study
-
 
 class ConfirmationTests(unittest.TestCase):
     def setUp(self):
@@ -51,7 +48,7 @@ class ConfirmationTests(unittest.TestCase):
                 self.assertIn("0.9000 ± 0.0000", text)
                 self.assertIn("Δ = +0.0400", text)
                 self.assertNotIn("chờ kết quả", text)
-                # Already completed runs must not launch training again.
+
                 with patch.object(study.subprocess, "run") as train, contextlib.redirect_stdout(io.StringIO()):
                     study.run_jobs(self.rows, jobs)
                 train.assert_not_called()
@@ -76,7 +73,6 @@ class ConfirmationTests(unittest.TestCase):
             key, value = command[command.index("--override") + 1].split("=", 1)
             self.assertEqual(key, "eval.results_csv")
             self.assertEqual(Path(json.loads(value)), path.resolve())
-
 
 if __name__ == "__main__":
     unittest.main()

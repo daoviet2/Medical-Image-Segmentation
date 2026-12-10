@@ -1,12 +1,3 @@
-"""Script kiểm tra khả năng overfit trên 10 ảnh cố định (Sanity Check).
-
-Mục đích:
-- Xác thực toàn bộ pipeline: Mô hình U-Net + Hàm loss BCE+Dice + Luồng tensor + Gradient.
-- Nếu mô hình không thể overfit 10 ảnh cố định với Dice >= 0.95 sau 300-500 iterations,
-  chắc chắn có lỗi cơ bản ở luồng dữ liệu hoặc mô hình.
-- Xuất biểu đồ theo dõi quá trình hội tụ và ảnh trực quan hóa so sánh GT vs. Dự đoán vào outputs/overfit/.
-"""
-
 import argparse
 import csv
 import os
@@ -14,7 +5,6 @@ import sys
 import tempfile
 import time
 from typing import Dict, List, Optional, Tuple
-
 
 if "MPLCONFIGDIR" not in os.environ:
     os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib")
@@ -33,7 +23,6 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
-
 sys.path.insert(0, os.path.abspath("."))
 
 from src.datasets.kvasir import KvasirSegDataset
@@ -46,9 +35,7 @@ from src.utils.metrics import dice_iou_per_sample
 from src.utils.seed import seed_everything
 from src.utils.vis import create_overlay
 
-
 class SyntheticDataset(Dataset):
-    """Dataset nhân tạo sinh ngẫu nhiên ảnh RGB và mặt nạ hình elip/tròn cho mục đích test CPU."""
 
     def __init__(self, num_samples: int = 10, image_size: int = 256):
         self.num_samples = num_samples
@@ -57,10 +44,8 @@ class SyntheticDataset(Dataset):
 
         np.random.seed(42)
         for i in range(num_samples):
-
             img = np.random.randint(50, 180, (image_size, image_size, 3), dtype=np.uint8)
             mask = np.zeros((image_size, image_size), dtype=np.uint8)
-
 
             num_blobs = np.random.randint(1, 3)
             for _ in range(num_blobs):
@@ -76,9 +61,7 @@ class SyntheticDataset(Dataset):
                 cv2.ellipse(mask, center, axes, angle, 0, 360, 255, -1)
                 cv2.ellipse(img, center, axes, angle, 0, 360, (220, 100, 100), -1)
 
-
             img = cv2.GaussianBlur(img, (5, 5), 0)
-
 
             img_float = img.astype(np.float32) / 255.0
             mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -102,13 +85,11 @@ class SyntheticDataset(Dataset):
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         return self.data[idx]
 
-
 def load_fixed_samples(
     cfg: Dict,
     num_samples: int = 10,
     synthetic: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, List[str], List[np.ndarray]]:
-    """Nạp cố định 10 mẫu đầu tiên từ tập train hoặc sinh dữ liệu nhân tạo."""
     if synthetic:
         ds = SyntheticDataset(num_samples=num_samples, image_size=cfg["data"]["image_size"])
         images = torch.stack([ds[i]["image"] for i in range(num_samples)], dim=0)
@@ -116,7 +97,6 @@ def load_fixed_samples(
         ids = [ds[i]["id"] for i in range(num_samples)]
         orig_images = [ds[i]["orig_image"] for i in range(num_samples)]
         return images, masks, ids, orig_images
-
 
     split_dir = cfg["data"].get("split_dir", "splits")
     train_txt = os.path.join(split_dir, "train.txt")
@@ -129,7 +109,6 @@ def load_fixed_samples(
     selected_ids = all_ids[:num_samples]
     data_root = cfg["data"].get("data_root", "./Kvasir-SEG")
     image_size = int(cfg["data"].get("image_size", 256))
-
 
     transforms = get_train_transforms(image_size=image_size, use_augmentation=False)
 
@@ -148,7 +127,6 @@ def load_fixed_samples(
     masks = batch["mask"]
     ids = batch["id"]
 
-
     orig_images = []
     for sample_id in ids:
         img_path = os.path.join(data_root, "images", f"{sample_id}.jpg")
@@ -158,12 +136,10 @@ def load_fixed_samples(
             img_resized = cv2.resize(img_rgb, (image_size, image_size), interpolation=cv2.INTER_LINEAR)
             orig_images.append(img_resized)
         else:
-
             img_np = denormalize_image(images[len(orig_images)].numpy())
             orig_images.append(img_np)
 
     return images, masks, ids, orig_images
-
 
 def plot_overfit_results(
     orig_images: List[np.ndarray],
@@ -174,7 +150,6 @@ def plot_overfit_results(
     ious: List[float],
     save_path: str,
 ) -> None:
-    """Vẽ bảng lưới 10 mẫu với 4 cột: Ảnh gốc | Ground Truth | Dự đoán | Overlay."""
     num_samples = len(orig_images)
     os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
 
@@ -200,7 +175,6 @@ def plot_overfit_results(
         sample_dice = dices[i]
         sample_iou = ious[i]
 
-
         axes[i, 0].imshow(img_rgb)
         axes[i, 0].set_ylabel(
             f"Mẫu #{i+1}\n{ids[i][:15]}...\nDice: {sample_dice:.3f}\nIoU: {sample_iou:.3f}",
@@ -213,30 +187,24 @@ def plot_overfit_results(
         axes[i, 0].set_xticks([])
         axes[i, 0].set_yticks([])
 
-
         axes[i, 1].imshow(gt_mask, cmap="gray")
         axes[i, 1].set_xticks([])
         axes[i, 1].set_yticks([])
-
 
         axes[i, 2].imshow(pred_mask, cmap="gray")
         axes[i, 2].set_xticks([])
         axes[i, 2].set_yticks([])
 
-
         overlay = img_rgb.copy()
-
 
         color_pred = np.zeros_like(overlay)
         pred_bin = (pred_mask > 0.5).astype(np.uint8) * 255
         color_pred[pred_bin > 0] = (255, 60, 60)
         overlay[pred_bin > 0] = cv2.addWeighted(overlay, 0.65, color_pred, 0.35, 0)[pred_bin > 0]
 
-
         gt_bin = (gt_mask > 0.5).astype(np.uint8) * 255
         contours_gt, _ = cv2.findContours(gt_bin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cv2.drawContours(overlay, contours_gt, -1, (0, 255, 0), 2)
-
 
         contours_pred, _ = cv2.findContours(pred_bin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cv2.drawContours(overlay, contours_pred, -1, (255, 0, 0), 2)
@@ -250,7 +218,6 @@ def plot_overfit_results(
     plt.close()
     print(f"Đã lưu hình trực quan hóa overfit vào: {os.path.abspath(save_path)}")
 
-
 def run_overfit_sanity(
     config_path: str = "configs/unet_scratch_bce_dice.yaml",
     num_samples: int = 10,
@@ -263,10 +230,8 @@ def run_overfit_sanity(
     seed: int = 42,
     tag: Optional[str] = None,
 ) -> Dict[str, float]:
-    """Hàm chính thực hiện quy trình kiểm tra overfit trên 10 ảnh cố định."""
     seed_everything(seed)
     os.makedirs(output_dir, exist_ok=True)
-
 
     if device_str == "auto":
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -274,14 +239,12 @@ def run_overfit_sanity(
         device = torch.device(device_str)
     print(f"[Thiết bị] Sử dụng: {device}")
 
-
     cfg = load_config(config_path)
     model_name = cfg.get("model", {}).get("name", "unet_scratch")
     if tag is None:
         suffix = f"_{model_name}" if model_name != "unet_scratch" else ""
     else:
         suffix = f"_{tag}" if tag else ""
-
 
     print(f"[Dữ liệu] Đang chuẩn bị {num_samples} mẫu cố định (chế độ synthetic={synthetic})...")
     images, masks, ids, orig_images = load_fixed_samples(cfg, num_samples=num_samples, synthetic=synthetic)
@@ -291,16 +254,13 @@ def run_overfit_sanity(
     print(f"  -> Batch images shape: {images.shape}, dtype={images.dtype}")
     print(f"  -> Batch masks shape : {masks.shape}, dtype={masks.dtype}, unique={torch.unique(masks).tolist()}")
 
-
     print(f"[Mô hình] Khởi tạo mô hình '{model_name}' từ cấu hình...")
     model = build_model(cfg).to(device)
     model.train()
 
     criterion = build_loss(cfg)
 
-
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=0.0)
-
 
     log_csv_path = os.path.join(output_dir, f"overfit_{num_samples}{suffix}_log.csv")
     img_save_path = os.path.join(output_dir, f"overfit_{num_samples}{suffix}.png")
@@ -356,13 +316,11 @@ def run_overfit_sanity(
                 f"{step_iou:11.4f} | {elapsed:7.1f}s"
             )
 
-
     with open(log_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["iter", "loss", "dice", "iou"])
         writer.writeheader()
         writer.writerows(csv_rows)
     print(f"Đã lưu nhật ký huấn luyện vào: {os.path.abspath(log_csv_path)}")
-
 
     print("\n[Đánh giá lại ở model.eval()] Kiểm tra BatchNorm và ngưỡng 0.5...")
     model.eval()
@@ -386,12 +344,10 @@ def run_overfit_sanity(
     print(f"  - Tổng thời gian       : {total_time:.1f} giây")
     print("=" * 75)
 
-
     print(f"{'Mẫu #':<6} | {'ID':<26} | {'Eval Dice':<10} | {'Eval IoU':<10}")
     print("-" * 60)
     for i in range(num_samples):
         print(f"{i+1:<6} | {ids[i]:<26} | {eval_dices[i].item():<10.4f} | {eval_ious[i].item():<10.4f}")
-
 
     plot_overfit_results(
         orig_images=orig_images,
@@ -402,7 +358,6 @@ def run_overfit_sanity(
         ious=eval_ious.cpu().tolist(),
         save_path=img_save_path,
     )
-
 
     is_loss_ok = last_loss < 0.10
     is_dice_ok = eval_dice_mean >= target_dice
@@ -431,7 +386,6 @@ def run_overfit_sanity(
         "total_time_s": total_time,
     }
 
-
 def main():
     parser = argparse.ArgumentParser(description="Sanity Check: Overfit trên 10 ảnh cố định")
     parser.add_argument("--config", type=str, default="configs/unet_scratch_bce_dice.yaml", help="Đường dẫn file cấu hình YAML")
@@ -459,7 +413,6 @@ def main():
         seed=args.seed,
         tag=args.tag,
     )
-
 
 if __name__ == "__main__":
     main()

@@ -1,5 +1,3 @@
-"""Render validation boundary comparisons from the two original baseline runs."""
-
 import argparse
 import csv
 import hashlib
@@ -21,7 +19,6 @@ from scripts.result_csv import read_by_id, read_rows, validation_runs
 from src.datasets.transforms import get_val_transforms
 from src.models import build_model
 
-
 def select_cases(predictions, val_ids):
     paired = read_by_id(predictions / "scratch_vs_resnet34_paired.csv")
     if set(paired) != val_ids:
@@ -40,14 +37,12 @@ def select_cases(predictions, val_ids):
                 cases[i] = category + ": lowest Dice / " + model
     return cases
 
-
 def decode_image(archive, folder, image_id, mode):
     data = archive.read(f"Kvasir-SEG/{folder}/{image_id}.jpg")
     pixels = cv2.imdecode(np.frombuffer(data, np.uint8), mode)
     if pixels is None:
         raise ValueError(f"Unreadable {folder} image: {image_id}")
     return pixels
-
 
 def render_case(image_id, rgb, gt, predictions, rows, path):
     fig, axes = plt.subplots(2, 2, figsize=(8, 8.4))
@@ -73,7 +68,6 @@ def render_case(image_id, rgb, gt, predictions, rows, path):
     fig.tight_layout(rect=(0, 0.07, 1, 0.96), h_pad=1.5)
     fig.savefig(path, dpi=115)
     plt.close(fig)
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -138,7 +132,7 @@ def main():
             truths[i] = gt
 
     out = args.output_dir / "cnn_boundary_review.csv"
-    # Attach observations only to the exact ground truth and prediction reviewed.
+
     notes = {(r["run_name"], r["id"], r["mask_sha256"]): r for r in read_rows(args.notes)}
     (args.output_dir / "cnn_boundary_examples").mkdir(parents=True, exist_ok=True)
     for i, records in rows.items():
@@ -154,7 +148,6 @@ def main():
         for records in rows.values():
             writer.writerows(records)
     print(f"{len(cases)} cases, {len(cases)*2} validated predictions: {out}")
-
 
 if __name__ == "__main__":
     main()

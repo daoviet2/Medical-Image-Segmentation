@@ -1,15 +1,3 @@
-"""Script huấn luyện chính cho các mô hình phân đoạn ảnh y tế (U-Net, SegFormer).
-
-Hỗ trợ:
-- Nạp file cấu hình YAML và kế thừa cấu hình (_base_).
-- Ghi đè linh hoạt qua dòng lệnh (--override train.epochs=1 data.batch_size=2).
-- Cố định seed cho tính tái lập thực nghiệm (--seed 42).
-- Khởi tạo Trainer với AMP fp16, gradient clipping, scheduler và early stopping.
-- Ghi nhật ký đa kênh (CSV cục bộ và Weights & Biases).
-- Tự động đánh giá best checkpoint trên tập Validation và lưu kết quả vào outputs/results.csv.
-- Bảo mật tập Test: chỉ truy cập khi có cờ --eval-test ở cuối dự án.
-"""
-
 import argparse
 import os
 import sys
@@ -17,7 +5,6 @@ import time
 from typing import Optional
 
 import torch
-
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -29,7 +16,6 @@ from src.utils.checkpoint import load_checkpoint
 from src.utils.config import load_config
 from src.utils.logger import append_result
 from src.utils.seed import seed_everything
-
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Huấn luyện mô hình phân đoạn tổn thương polyp Kvasir-SEG.")
@@ -83,7 +69,6 @@ def parse_args():
 
 
 def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.device) -> float:
-    """Đo thời gian suy luận trung bình mỗi ảnh (ms/ảnh)."""
     model.eval()
     times = []
     with torch.no_grad():
@@ -92,12 +77,10 @@ def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.de
             images = batch["image"].to(device)
             b_size = images.size(0)
 
-
             for _ in range(2):
                 _ = model(images)
             if device.type == "cuda":
                 torch.cuda.synchronize()
-
 
             for _ in range(5):
                 t0 = time.time()
@@ -113,7 +96,6 @@ def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.de
 def main():
     args = parse_args()
 
-
     cfg = load_config(args.config, overrides=args.override)
 
     if args.seed is not None:
@@ -124,15 +106,12 @@ def main():
         cfg["logging"]["use_wandb"] = False
         cfg["logging"]["wandb_mode"] = "disabled"
 
-
     seed_everything(cfg["seed"])
-
 
     if args.device is not None:
         device = torch.device(args.device)
     else:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
 
     model_name = cfg.get("model", {}).get("name", "unet_scratch")
     loss_name = cfg.get("train", {}).get("loss", "bce_dice")
@@ -148,14 +127,11 @@ def main():
     print(f"Thiết bị: {device} | Seed: {seed} | Kích thước ảnh: {img_size}x{img_size}")
     print("=" * 70)
 
-
-
     print("[1/4] Đang khởi tạo DataLoaders (Train & Val)...")
     train_loader = build_dataloader("train", cfg)
     val_loader = build_dataloader("val", cfg, shuffle=False, drop_last=False)
     print(f"  -> Train: {len(train_loader.dataset)} mẫu ({len(train_loader)} batches)")
     print(f"  -> Val  : {len(val_loader.dataset)} mẫu ({len(val_loader)} batches)")
-
 
     print("[2/4] Đang xây dựng mô hình và hàm mất mát...")
     model = build_model(cfg).to(device)
@@ -163,7 +139,6 @@ def main():
     n_params = count_parameters(model)
     print(f"  -> Mô hình: {model_name} (Tổng tham số có gradient: {n_params:,})")
     print(f"  -> Loss   : {loss_name}")
-
 
     print("[3/4] Bắt đầu quá trình huấn luyện...")
     trainer = Trainer(
@@ -183,7 +158,6 @@ def main():
     fit_summary = trainer.fit()
     total_time_min = round((time.time() - t_start) / 60.0, 2)
     print(f"\n[OK] Huấn luyện hoàn tất trong {total_time_min} phút.")
-
 
     print("\n[4/4] Đánh giá Checkpoint tốt nhất (best.pth) trên tập Validation...")
     best_ckpt_path = fit_summary["best_checkpoint"]
@@ -206,7 +180,6 @@ def main():
     print(f"  Macro IoU  : {val_res['iou_mean']:.4f} ± {val_res['iou_std']:.4f}")
     print(f"  Tốc độ suy luận: {infer_ms:.2f} ms/ảnh")
     print("-" * 70)
-
 
     results_csv = cfg.get("eval", {}).get("results_csv", "./outputs/results.csv")
     val_entry = {
@@ -232,7 +205,6 @@ def main():
     append_result(results_csv, val_entry)
     print(f"Đã ghi kết quả Validation vào: {os.path.abspath(results_csv)}")
 
-
     if args.eval_test:
         print("\n[LƯU Ý ĐẶC BIỆT] Đang kích hoạt đánh giá trên tập TEST SET...")
         test_loader = build_dataloader("test", cfg, shuffle=False, drop_last=False)
@@ -254,7 +226,5 @@ def main():
         print(f"  -> Test Macro IoU : {test_res['iou_mean']:.4f} ± {test_res['iou_std']:.4f}")
         print(f"Đã ghi kết quả Test vào: {os.path.abspath(results_csv)}")
 
-
 if __name__ == "__main__":
     main()
-

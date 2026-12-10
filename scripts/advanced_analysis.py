@@ -1,5 +1,3 @@
-"""Paired validation comparisons and training-time plots for the CNN report."""
-
 import csv
 import math
 import os
@@ -11,9 +9,8 @@ if __package__:
 else:
     from result_csv import read_by_id, validation_runs
 
-
 def paired_validation_images(rows, prediction_dir):
-    """Average matched image scores over shared scratch/ResNet34 baseline seeds."""
+
     indexed = validation_runs(rows)
     seeds = sorted({int(row["seed"]) for row in rows if row.get("seed")})
     matched = []
@@ -69,9 +66,8 @@ def paired_validation_images(rows, prediction_dir):
         averaged.append(record)
     return matched, averaged
 
-
 def format_paired_image_analysis(seeds, images):
-    """Summarize changes per unique image after averaging its seed scores."""
+
     if not images:
         return "Chưa đủ per-image CSV ghép cặp cho baseline Scratch và ResNet34."
     lines = [
@@ -103,7 +99,6 @@ def format_paired_image_analysis(seeds, images):
                      f"{row['resnet_dice']:.4f} | {row['delta_dice']:+.4f} |")
     return "\n".join(lines)
 
-
 def export_paired_images(images, output_dir):
     if not images:
         return
@@ -114,9 +109,8 @@ def export_paired_images(images, output_dir):
         writer.writeheader()
         writer.writerows(images)
 
-
 def plot_advanced_comparisons(rows, grouped, images, output_dir):
-    """Plot paired seeds, paired images and observed score/training-time tradeoffs."""
+
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -193,7 +187,7 @@ def plot_advanced_comparisons(rows, grouped, images, output_dir):
             positions.append((x, y))
             axis.scatter(x, y, s=70, label=f"{number}. {label}")
             axis.annotate(str(number), (x, y), xytext=(6, 6), textcoords="offset points", fontsize=9)
-        # Connect groups that are undominated on mean training time and mean Dice.
+
         frontier = sorted((x, y) for x, y in positions
                           if not any(a <= x and b >= y and (a < x or b > y) for a, b in positions))
         axis.plot([point[0] for point in frontier], [point[1] for point in frontier],

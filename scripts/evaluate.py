@@ -1,17 +1,3 @@
-"""Script đánh giá độc lập mô hình phân đoạn tổn thương polyp từ checkpoint.
-
-Hỗ trợ:
-- Nạp checkpoint .pth, phục hồi cấu hình và kiến trúc tương ứng.
-- Đánh giá trên tập Validation hoặc Test (--split val / --split test).
-- Trích xuất bảng kết quả chi tiết từng ảnh ra file CSV (outputs/predictions/<run_name>_<split>_per_image.csv)
-  kết hợp với splits/metadata.csv (size_category, polyp_ratio, num_polyps).
-- Tính toán và in bảng đối sánh hiệu năng phân tầng theo 3 nhóm kích thước:
-  + small (<5%)
-  + medium (5%–20%)
-  + large (>=20%)
-- Đo đếm số tham số và tốc độ suy luận (ms/ảnh).
-"""
-
 import argparse
 import csv
 import os
@@ -22,7 +8,6 @@ from typing import Any, Dict, List
 import numpy as np
 import torch
 
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.datasets.kvasir import build_dataloader
@@ -30,7 +15,6 @@ from src.engine import evaluate
 from src.models import build_model, count_parameters
 from src.utils.checkpoint import load_checkpoint
 from src.utils.config import load_config
-
 
 PER_IMAGE_COLUMNS = [
     "run_name",
@@ -41,7 +25,6 @@ PER_IMAGE_COLUMNS = [
     "polyp_ratio",
     "num_polyps",
 ]
-
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Đánh giá mô hình phân đoạn tổn thương Kvasir-SEG.")
@@ -84,22 +67,18 @@ def parse_args():
     )
     return parser.parse_args()
 
-
 def compute_group_stats(values: List[float]):
-    """Tính trung bình và độ lệch chuẩn mẫu."""
     if not values:
         return 0.0, 0.0
     mean_val = float(np.mean(values))
     std_val = float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
     return mean_val, std_val
 
-
 def main():
     args = parse_args()
 
     if not os.path.exists(args.checkpoint):
         raise FileNotFoundError(f"Không tìm thấy file checkpoint: '{args.checkpoint}'")
-
 
     if args.device is not None:
         device = torch.device(args.device)
@@ -112,9 +91,7 @@ def main():
     print(f"Thiết bị  : {device}")
     print("=" * 75)
 
-
     checkpoint = load_checkpoint(args.checkpoint, device=device)
-
 
     if args.config and os.path.exists(args.config):
         cfg = load_config(args.config)
@@ -123,11 +100,9 @@ def main():
     else:
         cfg = load_config("configs/base.yaml")
 
-
     run_name = os.path.basename(os.path.dirname(os.path.abspath(args.checkpoint)))
     if not run_name or run_name in ["checkpoints", "."]:
         run_name = os.path.splitext(os.path.basename(args.checkpoint))[0]
-
 
     model = build_model(cfg).to(device)
     load_checkpoint(args.checkpoint, model=model, device=device)
@@ -136,11 +111,9 @@ def main():
     n_params = count_parameters(model)
     print(f"Mô hình    : {cfg.get('model', {}).get('name', 'unet_scratch')} ({n_params:,} tham số)")
 
-
     print(f"Khởi tạo DataLoader cho tập: '{args.split}'...")
     loader = build_dataloader(args.split, cfg, shuffle=False, drop_last=False)
     print(f"  -> Tổng số mẫu: {len(loader.dataset)} ảnh")
-
 
     t_start = time.time()
     eval_res = evaluate(
@@ -153,7 +126,6 @@ def main():
     total_eval_time = time.time() - t_start
     ms_per_image = round((total_eval_time / len(loader.dataset)) * 1000.0, 2)
 
-
     meta_path = os.path.join(cfg.get("data", {}).get("split_dir", "./splits"), "metadata.csv")
     meta_lookup: Dict[str, Dict[str, Any]] = {}
     if os.path.exists(meta_path):
@@ -161,7 +133,6 @@ def main():
             reader = csv.DictReader(f)
             for row in reader:
                 meta_lookup[row["id"]] = row
-
 
     pred_dir = cfg.get("eval", {}).get("pred_dir", "./outputs/predictions")
     os.makedirs(pred_dir, exist_ok=True)
@@ -203,14 +174,12 @@ def main():
             group_data["unknown"]["dice"].append(dice)
             group_data["unknown"]["iou"].append(iou)
 
-
     with open(output_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=PER_IMAGE_COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
 
     print(f"\n[OK] Đã xuất file điểm chi tiết từng ảnh vào: {os.path.abspath(output_csv)}")
-
 
     print("\n" + "-" * 75)
     print("BẢNG ĐỐI SÁNH HIỆU NĂNG THEO PHÂN TẦNG KÍCH THƯỚC POLYP (Macro Score):")
@@ -242,7 +211,5 @@ def main():
     print(f"Thời gian suy luận trung bình: {ms_per_image:.2f} ms/ảnh | Tổng thời gian: {total_eval_time:.2f}s")
     print("=" * 75)
 
-
 if __name__ == "__main__":
     main()
-

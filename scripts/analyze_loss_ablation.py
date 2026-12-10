@@ -1,9 +1,3 @@
-"""Create quantitative loss-ablation tables and charts from per-image CSV ZIPs.
-
-The input archives contain per-image validation metrics for U-Net ResNet34 and
-SegFormer-B2. No checkpoint or predicted mask is needed for this analysis.
-"""
-
 import argparse
 import re
 from pathlib import Path
@@ -27,13 +21,12 @@ SOURCE_PATTERNS = (
     "predictions-*.zip",
 )
 
-
 def parse_name(path: str) -> tuple[str, str, int] | None:
-    """Return model, loss and seed for standard 256px runs only."""
+
     stem = Path(path).stem.removesuffix("_val_per_image")
     match = re.fullmatch(r"(.+)_s(\d+)_256", stem)
     if not match:
-        return None  # excludes altered settings, e.g. an lr1e4 run
+        return None
     model_loss, seed_text = match.groups()
     for model in MODELS:
         prefix = f"{model}_"
@@ -82,7 +75,7 @@ def load_archives(input_dir: Path) -> pd.DataFrame:
 
 
 def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
-    """Average each run over images, then report mean/std across seeds."""
+
     per_seed = (
         frame.groupby(["model", "loss", "seed"], as_index=False)[["dice", "iou"]]
         .mean()
@@ -135,7 +128,7 @@ def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
 
 
 def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
-    """Show images where losses have the widest Dice range after seed averaging."""
+
     mean_per_loss = (
         per_image.groupby(["model", "loss", "id"], as_index=False)["dice"].mean()
     )

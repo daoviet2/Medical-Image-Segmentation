@@ -1,5 +1,3 @@
-"""Regression checks for keeping baseline, tuned runs and test splits separate."""
-
 import contextlib
 import csv
 import io
@@ -9,7 +7,6 @@ from pathlib import Path
 
 import aggregate_results as aggregate
 import advanced_analysis
-
 
 class AggregateTests(unittest.TestCase):
     def setUp(self):
@@ -127,7 +124,6 @@ class AggregateTests(unittest.TestCase):
             path.write_text("size_category,dice,iou\nsmall,0.75,0.6\n", encoding="utf-8-sig")
             values = aggregate.load_stratified_per_image(directory)
             self.assertEqual(values["unet_scratch"]["small"], {"dice": [0.75], "iou": [0.6]})
-
 
 if __name__ == "__main__":
     unittest.main()

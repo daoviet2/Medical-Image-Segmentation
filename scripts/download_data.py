@@ -1,9 +1,3 @@
-"""Script hỗ trợ tải và giải nén bộ dữ liệu Kvasir-SEG tự động từ nguồn chính thức.
-
-Dữ liệu gốc được cung cấp bởi Simula Research Laboratory:
-https://datasets.simula.no/kvasir-seg/
-"""
-
 import os
 import shutil
 import ssl
@@ -70,7 +64,7 @@ def _find_extracted_root(search_dir: str) -> str:
 
 
 def _find_kaggle_input_dataset() -> str:
-    """Tự động quét /kaggle/input nếu thành viên đã gắn sẵn Kvasir-SEG qua nút Add Input trên Kaggle."""
+
     kaggle_input = "/kaggle/input"
     if not os.path.isdir(kaggle_input):
         return ""

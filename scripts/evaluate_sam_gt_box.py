@@ -13,11 +13,9 @@ from src.utils.config import load_config
 from src.utils.metrics import MetricTracker, dice_iou_per_sample
 from src.utils.vis import save_prediction_visualization
 
-
 CSV_COLUMNS = (
     "run_name", "id", "dice", "iou", "size_category", "polyp_ratio", "num_polyps"
 )
-
 
 @torch.inference_mode()
 def main():
@@ -76,13 +74,13 @@ def main():
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
             mask, connectivity=8
         )
-        
+
         component_ids = np.arange(1, num_labels)
         valid_ids = component_ids[stats[1:, cv2.CC_STAT_AREA] > 1]
-        
+
         if len(valid_ids) == 0:
             valid_ids = component_ids
-        
+
         prompt_mask = np.isin(labels, valid_ids)
         ys, xs = np.where(prompt_mask)
         box = np.array(
@@ -93,7 +91,6 @@ def main():
         predictor.set_image(image, image_format="RGB")
         masks, _, _ = predictor.predict(box=box, multimask_output=False)
         pred = masks[0]
-
 
         pred_mask = torch.from_numpy(pred).float()[None, None]
         dice, iou = dice_iou_per_sample(2 * pred_mask - 1, gt[None], threshold=0.5)
@@ -130,7 +127,6 @@ def main():
     print(f"Dice: {scores['dice_mean']:.4f} ± {scores['dice_std']:.4f}")
     print(f"IoU:  {scores['iou_mean']:.4f} ± {scores['iou_std']:.4f}")
     print(f"CSV:  {csv_path}")
-
 
 if __name__ == "__main__":
     main()

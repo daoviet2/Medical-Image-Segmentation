@@ -1,16 +1,5 @@
-"""Pipeline tiền xử lý và tăng cường dữ liệu (Data Augmentation) đồng bộ ảnh-mask.
-
-Sử dụng thư viện Albumentations:
-- Resize ảnh về kích thước chuẩn (256x256 hoặc 352x352) với nội suy INTER_LINEAR cho ảnh và INTER_NEAREST cho mask.
-- Đồng bộ biến đổi hình học (HorizontalFlip, VerticalFlip, ShiftScaleRotate).
-- ColorJitter nhẹ giữ nguyên màu niêm mạc nội soi (hue <= 0.02).
-- Chuẩn hóa theo ImageNet mean/std và chuyển đổi sang PyTorch Tensor (ToTensorV2).
-- Hỗ trợ cờ use_augmentation phục vụ Ablation Study.
-"""
-
 import os
 import sys
-
 
 if sys.platform == "win32":
     try:
@@ -18,7 +7,6 @@ if sys.platform == "win32":
         sys.stderr.reconfigure(encoding="utf-8")
     except Exception:
         pass
-
 
 os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
 
@@ -30,10 +18,8 @@ import cv2
 import numpy as np
 import torch
 
-
 DEFAULT_MEAN: Tuple[float, float, float] = (0.485, 0.456, 0.406)
 DEFAULT_STD: Tuple[float, float, float] = (0.229, 0.224, 0.225)
-
 
 def get_train_transforms(
     image_size: int = 256,
@@ -41,17 +27,6 @@ def get_train_transforms(
     mean: Sequence[float] = DEFAULT_MEAN,
     std: Sequence[float] = DEFAULT_STD,
 ) -> A.Compose:
-    """Tạo pipeline biến đổi cho tập huấn luyện (Train).
-
-    Args:
-        image_size (int): Kích thước cạnh ảnh vuông (mặc định: 256, hỗ trợ 352).
-        use_augmentation (bool): Bật/tắt augmentation (dùng cho Ablation Study).
-        mean (Sequence[float]): Giá trị trung bình chuẩn hóa.
-        std (Sequence[float]): Độ lệch chuẩn chuẩn hóa.
-
-    Returns:
-        A.Compose: Pipeline biến đổi đồng bộ của Albumentations.
-    """
     transform_list = [
 
         A.Resize(
@@ -86,7 +61,6 @@ def get_train_transforms(
             ),
         ])
 
-
     transform_list.extend([
         A.Normalize(
             mean=mean,
@@ -98,13 +72,11 @@ def get_train_transforms(
 
     return A.Compose(transform_list)
 
-
 def get_val_transforms(
     image_size: int = 256,
     mean: Sequence[float] = DEFAULT_MEAN,
     std: Sequence[float] = DEFAULT_STD,
 ) -> A.Compose:
-    """Tạo pipeline biến đổi cho tập kiểm định (Validation) - không dùng augmentation."""
     return A.Compose([
         A.Resize(
             height=image_size,
@@ -120,34 +92,20 @@ def get_val_transforms(
         ToTensorV2(),
     ])
 
-
 def get_test_transforms(
     image_size: int = 256,
     mean: Sequence[float] = DEFAULT_MEAN,
     std: Sequence[float] = DEFAULT_STD,
 ) -> A.Compose:
-    """Tạo pipeline biến đổi cho tập kiểm thử (Test) - tương đồng với tập Validation."""
     return get_val_transforms(image_size=image_size, mean=mean, std=std)
-
 
 def denormalize_image(
     image: Union[np.ndarray, torch.Tensor],
     mean: Sequence[float] = DEFAULT_MEAN,
     std: Sequence[float] = DEFAULT_STD,
 ) -> np.ndarray:
-    """Giải chuẩn hóa ảnh từ phân phối ImageNet về dải hiển thị RGB [0, 255] uint8.
-
-    Args:
-        image (Union[np.ndarray, torch.Tensor]): Ảnh dạng [3, H, W] hoặc [H, W, 3].
-        mean (Sequence[float]): Giá trị trung bình chuẩn hóa.
-        std (Sequence[float]): Độ lệch chuẩn chuẩn hóa.
-
-    Returns:
-        np.ndarray: Ảnh RGB dạng [H, W, 3] với dtype uint8 trong dải [0, 255].
-    """
     if isinstance(image, torch.Tensor):
         image = image.detach().cpu().numpy()
-
 
     if image.ndim == 3 and image.shape[0] in (1, 3):
         image = np.transpose(image, (1, 2, 0))
@@ -155,12 +113,10 @@ def denormalize_image(
     mean_arr = np.array(mean, dtype=np.float32)
     std_arr = np.array(std, dtype=np.float32)
 
-
     img_denorm = (image * std_arr + mean_arr) * 255.0
     img_denorm = np.clip(img_denorm, 0, 255).astype(np.uint8)
 
     return img_denorm
-
 
 if __name__ == "__main__":
     print("[Test] Kiểm tra các hàm biến đổi transforms...")
@@ -169,25 +125,21 @@ if __name__ == "__main__":
     dummy_mask = np.zeros((529, 622), dtype=np.uint8)
     dummy_mask[100:300, 150:450] = 255
 
-
     t_train = get_train_transforms(image_size=256, use_augmentation=True)
     res_train = t_train(image=dummy_img, mask=dummy_mask)
     print("Train (use_aug=True):", res_train["image"].shape, res_train["mask"].shape)
     assert res_train["image"].shape == (3, 256, 256)
     assert res_train["mask"].shape == (256, 256)
 
-
     t_no_aug = get_train_transforms(image_size=256, use_augmentation=False)
     res_no_aug = t_no_aug(image=dummy_img, mask=dummy_mask)
     print("Train (use_aug=False):", res_no_aug["image"].shape, res_no_aug["mask"].shape)
     assert res_no_aug["image"].shape == (3, 256, 256)
 
-
     t_val = get_val_transforms(image_size=352)
     res_val = t_val(image=dummy_img, mask=dummy_mask)
     print("Val (image_size=352):", res_val["image"].shape, res_val["mask"].shape)
     assert res_val["image"].shape == (3, 352, 352)
-
 
     denorm = denormalize_image(res_train["image"])
     print("Denormalized image shape & range:", denorm.shape, denorm.min(), "-", denorm.max())

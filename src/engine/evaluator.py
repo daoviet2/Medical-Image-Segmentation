@@ -1,5 +1,3 @@
-"""Hàm đánh giá mô hình phân đoạn trên tập Validation hoặc Test."""
-
 from typing import Any, Dict, List, Optional, Union
 
 import torch
@@ -8,7 +6,6 @@ from torch.utils.data import DataLoader
 
 from src.utils.metrics import MetricTracker, dice_iou_per_sample
 
-
 def evaluate(
     model: nn.Module,
     dataloader: DataLoader,
@@ -16,26 +13,6 @@ def evaluate(
     device: Union[str, torch.device] = "cpu",
     threshold: float = 0.5,
 ) -> Dict[str, Any]:
-    """Đánh giá mô hình ở chế độ eval() và torch.no_grad().
-
-    Args:
-        model (nn.Module): Mô hình phân đoạn (U-Net, SegFormer, v.v.).
-        dataloader (DataLoader): DataLoader tập validation hoặc test.
-        criterion (nn.Module, optional): Hàm mất mát (để tính val_loss).
-        device (str or torch.device): Thiết bị chạy đánh giá (cuda/cpu).
-        threshold (float): Ngưỡng nhị phân hóa xác suất sau sigmoid (mặc định 0.5).
-
-    Returns:
-        dict: {
-            "val_loss": float,
-            "dice_mean": float,
-            "dice_std": float,
-            "iou_mean": float,
-            "iou_std": float,
-            "count": int,
-            "records": List[Dict[str, Any]] (kết quả chi tiết từng ảnh)
-        }
-    """
     device = torch.device(device) if isinstance(device, str) else device
     model.eval()
 
@@ -45,7 +22,6 @@ def evaluate(
 
     with torch.no_grad():
         for batch in dataloader:
-
             if isinstance(batch, dict):
                 images = batch["image"]
                 masks = batch["mask"]
@@ -60,15 +36,12 @@ def evaluate(
             images = images.to(device)
             masks = masks.to(device)
 
-
             logits = model(images)
-
 
             if criterion is not None:
                 loss = criterion(logits, masks)
                 total_loss += loss.item()
                 num_loss_batches += 1
-
 
             dices, ious = dice_iou_per_sample(logits, masks, threshold=threshold)
             tracker.update(dices, ious, sample_ids=sample_ids)
@@ -85,4 +58,3 @@ def evaluate(
         "count": metric_summary["count"],
         "records": tracker.get_records(),
     }
-
