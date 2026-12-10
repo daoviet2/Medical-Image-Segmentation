@@ -47,7 +47,7 @@ def dice_iou_per_sample(
 
     assert logits.shape == targets.shape, f"Lệch shape giữa logits {logits.shape} và targets {targets.shape}"
 
-    # Đưa về float32 để tính toán chính xác số học khi chạy AMP fp16
+
     probs = torch.sigmoid(logits.float())
     preds = (probs >= threshold).float()
     targets = (targets.float() > 0.5).float()
@@ -71,7 +71,7 @@ def dice_iou_per_sample(
         un = union[i].item()
 
         if cp == 0 and cg == 0:
-            # Cả dự đoán và ground truth đều không có tổn thương -> Hoàn hảo
+
             dice[i] = 1.0
             iou[i] = 1.0
         elif (cp + cg) == 0:
@@ -156,7 +156,7 @@ class MetricTracker:
         dices = [r["dice"] for r in self.records]
         ious = [r["iou"] for r in self.records]
 
-        # Chuẩn bị ddof=1 cho độ lệch chuẩn mẫu (sample standard deviation)
+
         ddof = 1 if len(self.records) > 1 else 0
 
         return {

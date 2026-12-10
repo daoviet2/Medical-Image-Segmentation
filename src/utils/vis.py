@@ -10,13 +10,13 @@ import sys
 import tempfile
 from typing import List, Optional, Tuple, Union
 
-# Cấu hình thư mục cache cho Matplotlib nếu cần
+
 if "MPLCONFIGDIR" not in os.environ:
     os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib")
 
 import cv2
 import matplotlib
-# Chỉ dùng backend Agg khi chạy CLI script độc lập, giữ nguyên inline backend trên Jupyter/Kaggle/Colab
+
 if (
     "ipykernel" not in sys.modules
     and "google.colab" not in sys.modules
@@ -57,7 +57,7 @@ def create_overlay(
     if img_rgb.dtype != np.uint8:
         img_rgb = np.clip(img_rgb, 0, 255).astype(np.uint8)
 
-    # Chuyển mask về mảng nhị phân uint8 {0, 255}
+
     if mask.ndim == 3 and mask.shape[0] == 1:
         mask = mask[0]
     mask_bin = (mask > 0.5).astype(np.uint8) * 255
@@ -65,16 +65,16 @@ def create_overlay(
     if mask_bin.max() == 0:
         return img_rgb
 
-    # Tạo lớp màu phủ
+
     color_mask = np.zeros_like(img_rgb, dtype=np.uint8)
     color_mask[mask_bin > 0] = color
 
-    # Pha trộn alpha: overlay = image * (1 - alpha) + color * alpha tại vùng mask
+
     roi = mask_bin > 0
     overlay = img_rgb.copy()
     overlay[roi] = cv2.addWeighted(img_rgb, 1.0 - alpha, color_mask, alpha, 0)[roi]
 
-    # Vẽ viền biên bằng findContours
+
     if draw_border:
         contours, _ = cv2.findContours(mask_bin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cv2.drawContours(overlay, contours, -1, border_color, border_thickness)
@@ -149,35 +149,35 @@ def save_batch_visualization(
         axes = np.expand_dims(axes, axis=0)
 
     for i in range(num_samples):
-        # 1. Giải chuẩn hóa ảnh
+
         img_tensor = images[i]
         img_denorm = denormalize_image(img_tensor, mean=mean, std=std)
 
-        # 2. Xử lý mask
+
         m = masks[i]
         if isinstance(m, torch.Tensor):
             m = m.squeeze().cpu().numpy()
         mask_bin = (m > 0.5).astype(np.uint8)
 
-        # 3. Vẽ BBox nếu có
+
         img_with_box = img_denorm.copy()
         if bboxes is not None and len(bboxes) > i:
             img_with_box = draw_bounding_box(img_with_box, bboxes[i], color=(255, 60, 60), thickness=2)
 
-        # 4. Tạo Overlay
+
         overlay = create_overlay(img_denorm, mask_bin, color=(0, 230, 80), alpha=0.45, border_thickness=2)
 
-        # Cột 1: Ảnh gốc + BBox
+
         axes[i, 0].imshow(img_with_box)
         axes[i, 0].set_title(f"Image: {ids[i]}", fontsize=11)
         axes[i, 0].axis("off")
 
-        # Cột 2: Ground Truth Mask
+
         axes[i, 1].imshow(mask_bin, cmap="gray")
         axes[i, 1].set_title("Ground Truth Mask", fontsize=11)
         axes[i, 1].axis("off")
 
-        # Cột 3: Overlay
+
         axes[i, 2].imshow(overlay)
         axes[i, 2].set_title("Overlay (Polyp Region)", fontsize=11)
         axes[i, 2].axis("off")

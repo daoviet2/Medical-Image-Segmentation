@@ -37,7 +37,7 @@ def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
     if _is_valid_kvasir_dir(data_root):
         return data_root
 
-    # 1. Ưu tiên quét thư mục read-only /kaggle/input trên môi trường Kaggle Notebook
+
     kaggle_input = "/kaggle/input"
     if os.path.isdir(kaggle_input):
         base_depth = kaggle_input.rstrip(os.sep).count(os.sep)
@@ -48,7 +48,7 @@ def resolve_kvasir_root(data_root: str = "./Kvasir-SEG") -> str:
             if "images" in dirs and "masks" in dirs and _is_valid_kvasir_dir(root):
                 return root
 
-    # 2. Kiểm tra các đường dẫn thư mục làm việc phổ biến
+
     candidates = (
         "./Kvasir-SEG",
         "/kaggle/working/Kvasir-SEG",
@@ -91,7 +91,7 @@ class KvasirSegDataset(Dataset):
         assert split in ("train", "val", "test"), f"Split '{split}' không hợp lệ (phải là 'train', 'val' hoặc 'test')."
         self.split = split
 
-        # Tự động dò tìm thư mục dữ liệu trên Kaggle (/kaggle/input) hoặc cục bộ
+
         data_root = resolve_kvasir_root(data_root)
 
         self.data_root = data_root
@@ -100,7 +100,7 @@ class KvasirSegDataset(Dataset):
         self.mean = mean
         self.std = std
 
-        # 1. Đọc danh sách ID mẫu từ file split tương ứng
+
         split_file = os.path.join(split_dir, f"{split}.txt")
         if not os.path.exists(split_file):
             raise FileNotFoundError(
@@ -110,7 +110,7 @@ class KvasirSegDataset(Dataset):
         with open(split_file, "r", encoding="utf-8") as f:
             self.sample_ids: List[str] = [line.strip() for line in f if line.strip()]
 
-        # 2. Thiết lập transforms mặc định nếu không truyền vào
+
         if transforms is not None:
             self.transforms = transforms
         else:
@@ -156,22 +156,22 @@ class KvasirSegDataset(Dataset):
         img_path = os.path.join(self.images_dir, f"{stem}.jpg")
         mask_path = os.path.join(self.masks_dir, f"{stem}.jpg")
 
-        # 1. Đọc ảnh RGB
+
         img_bgr = cv2.imread(img_path)
         if img_bgr is None:
             raise FileNotFoundError(f"Không thể đọc file ảnh: '{img_path}'")
         image = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
 
-        # 2. Đọc mặt nạ Grayscale
+
         mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
         if mask is None:
             raise FileNotFoundError(f"Không thể đọc file mask: '{mask_path}'")
 
-        # Lưu kích thước ảnh ban đầu trước khi resize
+
         orig_h, orig_w = image.shape[:2]
         orig_size = torch.tensor([orig_h, orig_w], dtype=torch.long)
 
-        # 3. Áp dụng transforms đồng bộ ảnh và mask
+
         if self.transforms is not None:
             transformed = self.transforms(image=image, mask=mask)
             image_tensor = transformed["image"]
@@ -180,8 +180,8 @@ class KvasirSegDataset(Dataset):
             image_tensor = torch.from_numpy(image).permute(2, 0, 1).float()
             mask_data = mask
 
-        # 4. Khử triệt để nhiễu nén JPEG vùng biên mask:
-        # Nếu mask_data là Tensor hoặc ndarray, chuyển về nhị phân tuyệt đối {0.0, 1.0}
+
+
         if isinstance(mask_data, torch.Tensor):
             if mask_data.max() > 1.0:
                 mask_tensor = (mask_data > 127.5).float()
@@ -190,11 +190,11 @@ class KvasirSegDataset(Dataset):
         else:
             mask_tensor = torch.from_numpy((mask_data > 127).astype(np.float32))
 
-        # Đảm bảo mask có shape [1, H, W]
+
         if mask_tensor.ndim == 2:
             mask_tensor = mask_tensor.unsqueeze(0)
 
-        # 5. Trích xuất Ground Truth Bounding Box [xmin, ymin, xmax, ymax]
+
         if self.return_bbox:
             ys, xs = torch.where(mask_tensor[0] > 0.5)
             if len(xs) > 0:
@@ -260,8 +260,8 @@ def build_dataloader(
     if drop_last is None:
         drop_last = (split == "train")
 
-    # Trên Windows, nếu num_workers > 0 đôi khi gặp vấn đề đa luồng trong sandbox,
-    # hỗ trợ linh hoạt fallback an toàn
+
+
     loader = DataLoader(
         dataset,
         batch_size=batch_size,

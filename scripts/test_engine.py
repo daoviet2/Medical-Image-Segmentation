@@ -6,14 +6,14 @@ import os
 import shutil
 import sys
 
-# Vô hiệu hóa wandb network/daemon khi chạy unit test cục bộ
+
 os.environ["WANDB_MODE"] = "disabled"
 
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-# Đảm bảo import được module dự án
+
 sys.path.insert(0, os.path.abspath("."))
 
 from src.models import build_model
@@ -29,9 +29,9 @@ def run_tests():
     print("BẮT ĐẦU KIỂM THỬ")
     print("=" * 70)
 
-    # -------------------------------------------------------------
-    # Test 1: Config kế thừa _base_ và override
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 1] Kiểm tra load_config, kế thừa _base_ và override...")
     base_cfg = load_config("configs/base.yaml")
     assert base_cfg["model"]["name"] == "unet_scratch", "base.yaml model name lỗi"
@@ -60,16 +60,16 @@ def run_tests():
     assert override_cfg["logging"]["use_wandb"] is True, "Override use_wandb thất bại"
     print("  -> Override CLI có hiệu lực chính xác.")
 
-    # -------------------------------------------------------------
-    # Test 2: Checkpoint save & load
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 2] Kiểm tra save_checkpoint & load_checkpoint...")
     test_ckpt_dir = "./outputs/test_ckpts"
     os.makedirs(test_ckpt_dir, exist_ok=True)
     last_file = os.path.join(test_ckpt_dir, "last.pth")
     best_file = os.path.join(test_ckpt_dir, "best.pth")
 
-    # Tạo mô hình nhỏ để test nhanh
+
     toy_model = nn.Sequential(nn.Conv2d(3, 8, 3, padding=1), nn.ReLU(), nn.Conv2d(8, 1, 1))
     toy_opt = torch.optim.Adam(toy_model.parameters(), lr=0.01)
 
@@ -85,7 +85,7 @@ def run_tests():
     assert os.path.exists(last_file), "Không tìm thấy last.pth"
     assert os.path.exists(best_file), "Không tìm thấy best.pth"
 
-    # Nạp lại vào mô hình mới
+
     toy_model_new = nn.Sequential(nn.Conv2d(3, 8, 3, padding=1), nn.ReLU(), nn.Conv2d(8, 1, 1))
     toy_opt_new = torch.optim.Adam(toy_model_new.parameters(), lr=0.01)
     cp_loaded = load_checkpoint(best_file, model=toy_model_new, optimizer=toy_opt_new)
@@ -93,7 +93,7 @@ def run_tests():
     assert cp_loaded["epoch"] == 5
     assert cp_loaded["best_metric"] == 0.88
 
-    # Kiểm tra weights khớp 100%
+
     x_test = torch.randn(2, 3, 16, 16)
     with torch.no_grad():
         out_orig = toy_model(x_test)
@@ -101,9 +101,9 @@ def run_tests():
     assert torch.allclose(out_orig, out_loaded), "Trọng số nạp lại không khớp!"
     print("  -> Checkpoint save/load thành công, torch.allclose() nghiệm đúng.")
 
-    # -------------------------------------------------------------
-    # Test 3: Logger & append_result
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 3] Kiểm tra CSVLogger, ExperimentLogger & append_result...")
     test_log_file = "./outputs/logs/test_run.csv"
     if os.path.exists(test_log_file):
@@ -131,7 +131,7 @@ def run_tests():
         assert reader[1][5] == "0.75"
     print("  -> CSVLogger ghi đúng header và hàng dữ liệu epoch.")
 
-    # Test append_result
+
     test_results_csv = "./outputs/test_results.csv"
     if os.path.exists(test_results_csv):
         os.remove(test_results_csv)
@@ -164,9 +164,9 @@ def run_tests():
         assert reader[1][10] == "0.825"
     print("  -> append_result ghi đúng định dạng vào results.csv.")
 
-    # -------------------------------------------------------------
-    # Test 4: Scheduler Warmup -> Cosine
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 4] Kiểm tra Scheduler Warmup -> Cosine...")
     opt = torch.optim.Adam(toy_model.parameters(), lr=1e-3)
     sched = build_scheduler(opt, {"scheduler": "cosine", "warmup_epochs": 3, "lr": 1e-3, "min_lr": 1e-5}, total_epochs=10)
@@ -176,22 +176,22 @@ def run_tests():
         opt.step()
         sched.step()
     
-    # Warmup 3 epoch: epoch 0 -> 1/3*1e-3, epoch 1 -> 2/3*1e-3, epoch 2 -> 1.0*1e-3
+
     assert math.isclose(lrs[0], 1e-3 / 3.0, rel_tol=1e-3), f"LR epoch 0 sai: {lrs[0]}"
     assert math.isclose(lrs[1], 2e-3 / 3.0, rel_tol=1e-3), f"LR epoch 1 sai: {lrs[1]}"
     assert math.isclose(lrs[2], 1e-3, rel_tol=1e-3), f"LR epoch 2 sai: {lrs[2]}"
-    # Epoch sau đó phải giảm dần về min_lr
+
     assert lrs[3] > lrs[4] > lrs[9], "Cosine decay không giảm đơn điệu"
     assert math.isclose(lrs[9], 1e-5, rel_tol=1e-2), f"LR cuối không tiệm cận min_lr: {lrs[9]}"
     print(f"  -> Lịch LR chuẩn xác: {[round(x, 6) for x in lrs]}")
 
-    # -------------------------------------------------------------
-    # Test 5: Trainer chạy 2 epoch trên DataLoader giả lập (CPU)
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 5] Kiểm tra Trainer chạy 2 epoch trên dữ liệu giả lập...")
     torch.manual_seed(42)
 
-    # Tạo dataset giả lập: 16 ảnh train, 8 ảnh val
+
     x_train = torch.randn(16, 3, 64, 64)
     y_train = (torch.rand(16, 1, 64, 64) > 0.8).float()
     train_ds = TensorDataset(x_train, y_train)
@@ -203,14 +203,14 @@ def run_tests():
     train_loader = DataLoader(train_ds, batch_size=4, shuffle=True)
     val_loader = DataLoader(val_ds, batch_size=4, shuffle=False)
 
-    # Sử dụng U-Net bản nhẹ (features=(16, 32, 64, 128)) để test nhanh trên CPU
+
     cfg = load_config("configs/base.yaml")
     cfg["model"]["features"] = [16, 32, 64, 128]
     cfg["train"]["epochs"] = 2
     cfg["train"]["warmup_epochs"] = 1
     cfg["train"]["lr"] = 0.001
     cfg["train"]["early_stopping_patience"] = 5
-    cfg["train"]["amp"] = True  # Kiểm tra tự động tắt AMP an toàn trên CPU
+    cfg["train"]["amp"] = True
     cfg["eval"]["checkpoint_dir"] = "./outputs/test_ckpts"
     cfg["eval"]["log_dir"] = "./outputs/test_logs"
 
@@ -242,9 +242,9 @@ def run_tests():
         for line in lines:
             print("     ", line)
 
-    # -------------------------------------------------------------
-    # Test 6: Kiểm tra Resume từ last.pth
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 6] Kiểm tra Resume từ last.pth tiếp tục epoch 3...")
     cfg["train"]["epochs"] = 4
     trainer_resume = Trainer(
@@ -264,24 +264,24 @@ def run_tests():
 
     with open(log_path, "r", encoding="utf-8") as f:
         lines = list(csv.reader(f))
-        # Phải có header + 4 dòng epoch
+
         assert len(lines) == 5, f"Sau resume phải có header + 4 dòng epoch, thực tế: {len(lines)}"
         epochs_logged = [r[0] for r in lines[1:]]
         assert epochs_logged == ["1", "2", "3", "4"], f"Thứ tự epoch không đúng: {epochs_logged}"
     print("  -> Resume từ last.pth chạy tiếp tục đúng epoch 3->4 và ghi nối tiếp log CSV!")
 
-    # -------------------------------------------------------------
-    # Test 7: Kiểm tra Early Stopping
-    # -------------------------------------------------------------
+
+
+
     print("\n[Test 7] Kiểm tra Early Stopping khi Val Dice không tăng...")
     cfg_es = load_config("configs/base.yaml")
     cfg_es["model"]["features"] = [16, 32, 64, 128]
     cfg_es["train"]["epochs"] = 10
-    cfg_es["train"]["early_stopping_patience"] = 2  # Dừng sau 2 epoch không cải thiện
+    cfg_es["train"]["early_stopping_patience"] = 2
     cfg_es["eval"]["checkpoint_dir"] = "./outputs/test_ckpts"
     cfg_es["eval"]["log_dir"] = "./outputs/test_logs"
 
-    # Mock evaluator để val_dice luôn bằng 0.5 (không cải thiện)
+
     trainer_es = Trainer(
         model=build_model(cfg_es),
         criterion=build_loss(cfg_es),
@@ -291,13 +291,13 @@ def run_tests():
         device="cpu",
         run_name="test_early_stopping",
     )
-    # Chạy fit
+
     es_res = trainer_es.fit()
-    # Epoch 1 đạt kỷ lục (0.5), epoch 2 (counter=1), epoch 3 (counter=2 -> break)
+
     assert es_res["last_epoch"] <= 4, f"Early stopping không dừng sớm: {es_res['last_epoch']}"
     print(f"  -> Early stopping kích hoạt chính xác tại epoch {es_res['last_epoch']}!")
 
-    # Dọn dẹp thư mục test tạm
+
     shutil.rmtree(test_ckpt_dir, ignore_errors=True)
     shutil.rmtree("./outputs/test_logs", ignore_errors=True)
     if os.path.exists(test_results_csv):

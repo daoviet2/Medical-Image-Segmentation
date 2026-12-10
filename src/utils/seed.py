@@ -24,9 +24,9 @@ def seed_everything(seed: int = 42) -> None:
         if torch.cuda.is_available():
             torch.cuda.manual_seed(seed)
             torch.cuda.manual_seed_all(seed)
-            # cuDNN deterministic mode: ép cuDNN sử dụng thuật toán tất định
+
             torch.backends.cudnn.deterministic = True
-            # Tắt benchmark heuristic để ngăn cuDNN tự chọn kernel không tất định
+
             torch.backends.cudnn.benchmark = False
         print(f"[Seed] Fixed random seed to {seed} (torch & cuDNN configured)")
     else:
