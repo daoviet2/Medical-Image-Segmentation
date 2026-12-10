@@ -68,10 +68,10 @@ def load_checkpoint(
 
     checkpoint = torch.load(filepath, map_location=device)
 
-    # 1. Nạp trọng số mô hình
+
     if model is not None:
         model_state = checkpoint.get("model_state", checkpoint)
-        # Hỗ trợ trường hợp lưu dạng DataParallel / DistributedDataParallel có tiền tố 'module.'
+
         cleaned_state = {}
         for k, v in model_state.items():
             if k.startswith("module."):
@@ -80,21 +80,21 @@ def load_checkpoint(
                 cleaned_state[k] = v
         model.load_state_dict(cleaned_state)
 
-    # 2. Nạp trạng thái bộ tối ưu
+
     if optimizer is not None and "optimizer_state" in checkpoint:
         try:
             optimizer.load_state_dict(checkpoint["optimizer_state"])
         except Exception as e:
             print(f"[Cảnh báo] Không thể nạp optimizer_state: {e}")
 
-    # 3. Nạp trạng thái scheduler
+
     if scheduler is not None and "scheduler_state" in checkpoint:
         try:
             scheduler.load_state_dict(checkpoint["scheduler_state"])
         except Exception as e:
             print(f"[Cảnh báo] Không thể nạp scheduler_state: {e}")
 
-    # 4. Nạp trạng thái GradScaler
+
     if scaler is not None and "scaler_state" in checkpoint:
         try:
             scaler.load_state_dict(checkpoint["scaler_state"])

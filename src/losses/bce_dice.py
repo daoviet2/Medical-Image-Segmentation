@@ -43,7 +43,7 @@ class SoftDiceLoss(nn.Module):
 
         assert logits.shape == targets.shape, f"Lệch shape logits {logits.shape} và targets {targets.shape}"
 
-        # Đưa về float32 để chống tràn số dưới (underflow) trên fp16
+
         probs = torch.sigmoid(logits.float())
         targets = targets.float()
 
@@ -90,7 +90,7 @@ class BCEDiceLoss(nn.Module):
 
         assert logits.shape == targets.shape, f"Lệch shape logits {logits.shape} và targets {targets.shape}"
 
-        # Ép float32 để tính BCE và Dice an toàn với AMP
+
         logits_f32 = logits.float()
         targets_f32 = targets.float()
 

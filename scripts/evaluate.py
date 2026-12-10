@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 import numpy as np
 import torch
 
-# Đảm bảo import được các module từ thư mục gốc dự án
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.datasets.kvasir import build_dataloader
@@ -100,7 +100,7 @@ def main():
     if not os.path.exists(args.checkpoint):
         raise FileNotFoundError(f"Không tìm thấy file checkpoint: '{args.checkpoint}'")
 
-    # 1. Xác định thiết bị
+
     if args.device is not None:
         device = torch.device(args.device)
     else:
@@ -112,10 +112,10 @@ def main():
     print(f"Thiết bị  : {device}")
     print("=" * 75)
 
-    # 2. Nạp checkpoint
+
     checkpoint = load_checkpoint(args.checkpoint, device=device)
 
-    # 3. Phục hồi cấu hình
+
     if args.config and os.path.exists(args.config):
         cfg = load_config(args.config)
     elif "config" in checkpoint and checkpoint["config"]:
@@ -123,12 +123,12 @@ def main():
     else:
         cfg = load_config("configs/base.yaml")
 
-    # 4. Xác định tên run (run_name)
+
     run_name = os.path.basename(os.path.dirname(os.path.abspath(args.checkpoint)))
     if not run_name or run_name in ["checkpoints", "."]:
         run_name = os.path.splitext(os.path.basename(args.checkpoint))[0]
 
-    # 5. Khởi tạo mô hình và nạp trọng số
+
     model = build_model(cfg).to(device)
     load_checkpoint(args.checkpoint, model=model, device=device)
     model.eval()
@@ -136,12 +136,12 @@ def main():
     n_params = count_parameters(model)
     print(f"Mô hình    : {cfg.get('model', {}).get('name', 'unet_scratch')} ({n_params:,} tham số)")
 
-    # 6. Khởi tạo DataLoader cho split yêu cầu
+
     print(f"Khởi tạo DataLoader cho tập: '{args.split}'...")
     loader = build_dataloader(args.split, cfg, shuffle=False, drop_last=False)
     print(f"  -> Tổng số mẫu: {len(loader.dataset)} ảnh")
 
-    # 7. Thực hiện đánh giá
+
     t_start = time.time()
     eval_res = evaluate(
         model=model,
@@ -153,7 +153,7 @@ def main():
     total_eval_time = time.time() - t_start
     ms_per_image = round((total_eval_time / len(loader.dataset)) * 1000.0, 2)
 
-    # 8. Nạp metadata (size_category, polyp_ratio, num_polyps)
+
     meta_path = os.path.join(cfg.get("data", {}).get("split_dir", "./splits"), "metadata.csv")
     meta_lookup: Dict[str, Dict[str, Any]] = {}
     if os.path.exists(meta_path):
@@ -162,7 +162,7 @@ def main():
             for row in reader:
                 meta_lookup[row["id"]] = row
 
-    # 9. Ghép dữ liệu và lưu per-image CSV
+
     pred_dir = cfg.get("eval", {}).get("pred_dir", "./outputs/predictions")
     os.makedirs(pred_dir, exist_ok=True)
     output_csv = args.output_csv or os.path.join(pred_dir, f"{run_name}_{args.split}_per_image.csv")
@@ -203,7 +203,7 @@ def main():
             group_data["unknown"]["dice"].append(dice)
             group_data["unknown"]["iou"].append(iou)
 
-    # Ghi ra file CSV
+
     with open(output_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=PER_IMAGE_COLUMNS)
         writer.writeheader()
@@ -211,7 +211,7 @@ def main():
 
     print(f"\n[OK] Đã xuất file điểm chi tiết từng ảnh vào: {os.path.abspath(output_csv)}")
 
-    # 10. Hiển thị bảng tổng kết phân tầng theo kích thước polyp
+
     print("\n" + "-" * 75)
     print("BẢNG ĐỐI SÁNH HIỆU NĂNG THEO PHÂN TẦNG KÍCH THƯỚC POLYP (Macro Score):")
     print("-" * 75)

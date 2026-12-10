@@ -34,7 +34,7 @@ class FocalLoss(nn.Module):
         bce = F.binary_cross_entropy_with_logits(logits, targets, reduction="none")
         alpha_t = self.alpha * targets + (1 - self.alpha) * (1 - targets)
 
-        # Tính 1 - p_t ổn định khi BCE gần 0.
+
         error_prob = (-torch.expm1(-bce)).clamp_min(torch.finfo(bce.dtype).tiny)
         return (alpha_t * error_prob.pow(self.gamma) * bce).mean()
 

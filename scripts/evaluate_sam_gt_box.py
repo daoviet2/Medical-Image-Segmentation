@@ -94,7 +94,7 @@ def main():
         masks, _, _ = predictor.predict(box=box, multimask_output=False)
         pred = masks[0]
 
-        # Logit +1/-1 bảo toàn mask nhị phân ở ngưỡng 0.5 của metric chung.
+
         pred_mask = torch.from_numpy(pred).float()[None, None]
         dice, iou = dice_iou_per_sample(2 * pred_mask - 1, gt[None], threshold=0.5)
         tracker.update(dice, iou, [sample_id])

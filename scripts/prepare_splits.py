@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 """Script kiểm tra toàn vẹn bộ dữ liệu Kvasir-SEG và chia tập phân tầng (Stratified Split) cố định 80/10/10.
 
 - Kiểm tra khớp 1-1 giữa 1000 ảnh (images/*.jpg), 1000 mask (masks/*.jpg) và kavsir_bboxes.json.
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-# Đảm bảo mã hóa UTF-8 trên Windows console
+
 if sys.platform == "win32":
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -70,14 +70,14 @@ def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tup
 
     print(f"[Integrity] Đối chiếu 1-1 thành công: {len(img_stems)} cặp ảnh và mask khớp nhau hoàn hảo.")
 
-    # Đọc bboxes
+
     bboxes = {}
     if os.path.exists(bbox_path):
         with open(bbox_path, "r", encoding="utf-8") as f:
             bboxes = json.load(f)
         print(f"[Integrity] Tải thành công {len(bboxes)} thông tin bounding box từ {bbox_path}.")
 
-    # Kiểm tra mã băm ảnh để phòng chống ảnh trùng
+
     hashes = {}
     duplicates = []
     for f in img_files:
@@ -106,17 +106,17 @@ def compute_metadata(stems: List[str], img_dir: str, mask_dir: str, bboxes: Dict
         img_path = os.path.join(img_dir, f"{stem}.jpg").replace("\\", "/")
         mask_path = os.path.join(mask_dir, f"{stem}.jpg").replace("\\", "/")
 
-        # Đọc mask dạng grayscale bằng PIL
+
         mask = Image.open(mask_path).convert("L")
         w, h = mask.size
         mask_np = np.array(mask)
 
-        # Ngưỡng nhị phân loại trừ nhiễu nén JPEG biên
+
         polyp_pixels = int((mask_np > 127).sum())
         polyp_ratio = polyp_pixels / float(h * w)
 
-        # Phân tầng kích thước theo chuẩn văn hiến:
-        # small: < 5% diện tích; medium: 5% - 20%; large: >= 20%
+
+
         if polyp_ratio < 0.05:
             cat = "small"
         elif polyp_ratio < 0.20:
@@ -151,31 +151,31 @@ def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
     total = len(df)
     assert train_count + val_count + test_count == total, f"Tổng số mẫu không khớp: {train_count} + {val_count} + {test_count} != {total}"
 
-    # Giai đoạn 1: Tách 900 (train+val) và 100 (test)
+
     sss1 = StratifiedShuffleSplit(n_splits=1, test_size=test_count, random_state=seed)
     train_val_idx, test_idx = next(sss1.split(df, df["size_category"]))
 
     train_val_df = df.iloc[train_val_idx].copy()
     test_df = df.iloc[test_idx].copy()
 
-    # Giai đoạn 2: Tách 900 thành 800 train và 100 val
+
     sss2 = StratifiedShuffleSplit(n_splits=1, test_size=val_count, random_state=seed)
     train_sub_idx, val_sub_idx = next(sss2.split(train_val_df, train_val_df["size_category"]))
 
     train_df = train_val_df.iloc[train_sub_idx].copy()
     val_df = train_val_df.iloc[val_sub_idx].copy()
 
-    # Gán nhãn split
+
     df = df.copy()
     df.loc[df["id"].isin(train_df["id"]), "split"] = "train"
     df.loc[df["id"].isin(val_df["id"]), "split"] = "val"
     df.loc[df["id"].isin(test_df["id"]), "split"] = "test"
 
-    # Sắp xếp lại thứ tự cột cho rõ ràng
+
     cols = ["id", "split", "size_category", "polyp_ratio", "num_polyps", "polyp_pixels", "height", "width", "image_path", "mask_path"]
     df = df[cols]
 
-    # Kiểm tra rò rỉ dữ liệu (Assert strictly no overlap)
+
     train_ids = set(df[df["split"] == "train"]["id"])
     val_ids = set(df[df["split"] == "val"]["id"])
     test_ids = set(df[df["split"] == "test"]["id"])
@@ -238,28 +238,28 @@ def main():
     parser.add_argument("--test_count", type=int, default=100, help="Số lượng mẫu tập Test (mặc định: 100)")
     args = parser.parse_args()
 
-    # 1. Kiểm tra dữ liệu
+
     data_root = check_and_download_data(args.data_root)
     img_dir = os.path.join(data_root, "images")
     mask_dir = os.path.join(data_root, "masks")
     bbox_path = os.path.join(data_root, "kavsir_bboxes.json")
 
-    # 2. Kiểm tra tính toàn vẹn
+
     stems, bboxes = verify_dataset_integrity(img_dir, mask_dir, bbox_path)
 
-    # 3. Tính toán metadata
+
     df = compute_metadata(stems, img_dir, mask_dir, bboxes)
 
-    # 4. Phân tầng & chia tập
+
     df_split = perform_stratified_split(df, seed=args.seed,
                                         train_count=args.train_count,
                                         val_count=args.val_count,
                                         test_count=args.test_count)
 
-    # 5. Lưu kết quả
+
     save_splits(df_split, args.output_dir)
 
-    # 6. Báo cáo tổng kết
+
     print_summary_report(df_split)
 
 

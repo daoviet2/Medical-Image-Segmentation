@@ -13,7 +13,7 @@ import subprocess
 from typing import Any, Dict, List, Optional, Union
 
 
-# Danh sách cột chuẩn cho log theo từng epoch
+
 EPOCH_LOG_COLUMNS = [
     "epoch",
     "lr",
@@ -27,7 +27,7 @@ EPOCH_LOG_COLUMNS = [
     "is_best",
 ]
 
-# Danh sách cột chuẩn cho bảng tóm tắt kết quả nhóm
+
 RESULT_COLUMNS = [
     "run_name",
     "model",
@@ -71,7 +71,7 @@ class CSVLogger:
         self.filepath = log_filepath
         os.makedirs(os.path.dirname(os.path.abspath(self.filepath)), exist_ok=True)
 
-        # Kiểm tra file đã có nội dung chưa để tránh ghi đè header khi resume
+
         file_exists = os.path.exists(self.filepath) and os.path.getsize(self.filepath) > 0
         if not file_exists:
             with open(self.filepath, "w", newline="", encoding="utf-8") as f:
@@ -111,12 +111,12 @@ class ExperimentLogger:
         self.csv_logger: Optional[CSVLogger] = None
         self.wandb_run = None
 
-        # 1. Khởi tạo CSV Logger
+
         if self.use_csv:
             csv_path = os.path.join(self.log_dir, f"{run_name}.csv")
             self.csv_logger = CSVLogger(csv_path)
 
-        # 2. Khởi tạo Weights & Biases
+
         if self.use_wandb and self.wandb_mode != "disabled":
             try:
                 import wandb
@@ -139,13 +139,13 @@ class ExperimentLogger:
 
     def log_epoch(self, metrics: Dict[str, Any]) -> None:
         """Ghi nhận chỉ số của một epoch vào CSV và WandB."""
-        # 1. Ghi CSV
+
         if self.csv_logger is not None:
             self.csv_logger.log(metrics)
 
         epoch = metrics.get("epoch", 1)
 
-        # 2. Ghi WandB
+
         if self.wandb_run is not None:
             try:
                 import wandb
