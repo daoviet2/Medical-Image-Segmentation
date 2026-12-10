@@ -45,7 +45,7 @@ def evaluate(
 
     with torch.no_grad():
         for batch in dataloader:
-            # 1. Trích xuất ảnh, mặt nạ và danh sách sample IDs
+
             if isinstance(batch, dict):
                 images = batch["image"]
                 masks = batch["mask"]
@@ -60,16 +60,16 @@ def evaluate(
             images = images.to(device)
             masks = masks.to(device)
 
-            # 2. Forward suy luận (không dùng mixed precision để đánh giá có độ chính xác cao nhất)
+
             logits = model(images)
 
-            # 3. Tính loss nếu có criterion
+
             if criterion is not None:
                 loss = criterion(logits, masks)
                 total_loss += loss.item()
                 num_loss_batches += 1
 
-            # 4. Tính toán metric Macro Dice & IoU cho từng mẫu trong batch
+
             dices, ious = dice_iou_per_sample(logits, masks, threshold=threshold)
             tracker.update(dices, ious, sample_ids=sample_ids)
 

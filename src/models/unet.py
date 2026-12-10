@@ -66,18 +66,18 @@ class Up(nn.Module):
 
     def __init__(self, in_channels: int, skip_channels: int, out_channels: int):
         super().__init__()
-        # in_channels // 2 là số kênh sau phép transposed convolution
+
         self.up = nn.ConvTranspose2d(in_channels, in_channels // 2, kernel_size=2, stride=2)
         self.conv = DoubleConv(in_channels // 2 + skip_channels, out_channels)
 
     def forward(self, x: torch.Tensor, skip: torch.Tensor) -> torch.Tensor:
         x = self.up(x)
-        # Tự động đệm nếu kích thước (H, W) của x và skip bị lệch (khi ảnh đầu vào có kích thước lẻ)
+
         diff_h = skip.size(2) - x.size(2)
         diff_w = skip.size(3) - x.size(3)
         if diff_h != 0 or diff_w != 0:
             x = F.pad(x, [diff_w // 2, diff_w - diff_w // 2, diff_h // 2, diff_h - diff_h // 2])
-        # Skip connection: ghép kênh đặc trưng tầng nông (skip) và đặc trưng tầng sâu (x)
+
         x = torch.cat([skip, x], dim=1)
         return self.conv(x)
 
@@ -104,20 +104,20 @@ class UNet(nn.Module):
         f1, f2, f3, f4 = features
         fb = f4 * 2
 
-        # Nhánh Contracting (Encoder)
+
         self.enc1 = DoubleConv(in_channels, f1)
         self.enc2 = Down(f1, f2)
         self.enc3 = Down(f2, f3)
         self.enc4 = Down(f3, f4)
         self.bottleneck = Down(f4, fb)
 
-        # Nhánh Expansive (Decoder)
+
         self.dec4 = Up(fb, f4, f4)
         self.dec3 = Up(f4, f3, f3)
         self.dec2 = Up(f3, f2, f2)
         self.dec1 = Up(f2, f1, f1)
 
-        # Segmentation Head (Conv 1x1 ánh xạ về số kênh phân đoạn)
+
         self.head = nn.Conv2d(f1, num_classes, kernel_size=1)
 
         self._init_weights()
@@ -134,14 +134,14 @@ class UNet(nn.Module):
                 nn.init.zeros_(m.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Encoder
+
         s1 = self.enc1(x)
         s2 = self.enc2(s1)
         s3 = self.enc3(s2)
         s4 = self.enc4(s3)
         b = self.bottleneck(s4)
 
-        # Decoder + Skip Connections
+
         d4 = self.dec4(b, s4)
         d3 = self.dec3(d4, s3)
         d2 = self.dec2(d3, s2)

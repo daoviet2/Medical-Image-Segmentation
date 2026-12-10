@@ -18,7 +18,7 @@ from typing import Optional
 
 import torch
 
-# Đảm bảo import được các module từ thư mục gốc dự án
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.datasets.kvasir import build_dataloader
@@ -92,13 +92,13 @@ def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.de
             images = batch["image"].to(device)
             b_size = images.size(0)
 
-            # Warmup 2 lần
+
             for _ in range(2):
                 _ = model(images)
             if device.type == "cuda":
                 torch.cuda.synchronize()
 
-            # Chạy đo 5 lần
+
             for _ in range(5):
                 t0 = time.time()
                 _ = model(images)
@@ -113,7 +113,7 @@ def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.de
 def main():
     args = parse_args()
 
-    # 1. Nạp và xử lý cấu hình
+
     cfg = load_config(args.config, overrides=args.override)
 
     if args.seed is not None:
@@ -124,16 +124,16 @@ def main():
         cfg["logging"]["use_wandb"] = False
         cfg["logging"]["wandb_mode"] = "disabled"
 
-    # 2. Cố định tính ngẫu nhiên
+
     seed_everything(cfg["seed"])
 
-    # 3. Xác định thiết bị
+
     if args.device is not None:
         device = torch.device(args.device)
     else:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    # 4. Xác định tên định danh lần chạy (run_name)
+
     model_name = cfg.get("model", {}).get("name", "unet_scratch")
     loss_name = cfg.get("train", {}).get("loss", "bce_dice")
     seed = cfg["seed"]
@@ -148,15 +148,15 @@ def main():
     print(f"Thiết bị: {device} | Seed: {seed} | Kích thước ảnh: {img_size}x{img_size}")
     print("=" * 70)
 
-    # 5. Khởi tạo DataLoader (Train & Val)
-    # Tuyệt đối không đọc test set khi thiếu cờ --eval-test để bảo vệ dữ liệu
+
+
     print("[1/4] Đang khởi tạo DataLoaders (Train & Val)...")
     train_loader = build_dataloader("train", cfg)
     val_loader = build_dataloader("val", cfg, shuffle=False, drop_last=False)
     print(f"  -> Train: {len(train_loader.dataset)} mẫu ({len(train_loader)} batches)")
     print(f"  -> Val  : {len(val_loader.dataset)} mẫu ({len(val_loader)} batches)")
 
-    # 6. Khởi tạo Mô hình và Hàm mất mát
+
     print("[2/4] Đang xây dựng mô hình và hàm mất mát...")
     model = build_model(cfg).to(device)
     criterion = build_loss(cfg).to(device)
@@ -164,7 +164,7 @@ def main():
     print(f"  -> Mô hình: {model_name} (Tổng tham số có gradient: {n_params:,})")
     print(f"  -> Loss   : {loss_name}")
 
-    # 7. Khởi tạo Trainer và tiến hành huấn luyện
+
     print("[3/4] Bắt đầu quá trình huấn luyện...")
     trainer = Trainer(
         model=model,
@@ -184,7 +184,7 @@ def main():
     total_time_min = round((time.time() - t_start) / 60.0, 2)
     print(f"\n[OK] Huấn luyện hoàn tất trong {total_time_min} phút.")
 
-    # 8. Đánh giá Checkpoint tốt nhất trên tập Validation
+
     print("\n[4/4] Đánh giá Checkpoint tốt nhất (best.pth) trên tập Validation...")
     best_ckpt_path = fit_summary["best_checkpoint"]
     load_checkpoint(best_ckpt_path, model=model, device=device)
@@ -207,7 +207,7 @@ def main():
     print(f"  Tốc độ suy luận: {infer_ms:.2f} ms/ảnh")
     print("-" * 70)
 
-    # 9. Ghi dòng kết quả vào outputs/results.csv
+
     results_csv = cfg.get("eval", {}).get("results_csv", "./outputs/results.csv")
     val_entry = {
         "run_name": run_name,
@@ -232,7 +232,7 @@ def main():
     append_result(results_csv, val_entry)
     print(f"Đã ghi kết quả Validation vào: {os.path.abspath(results_csv)}")
 
-    # 10. Đánh giá Test Set (CHỈ KHI CÓ CỜ --eval-test)
+
     if args.eval_test:
         print("\n[LƯU Ý ĐẶC BIỆT] Đang kích hoạt đánh giá trên tập TEST SET...")
         test_loader = build_dataloader("test", cfg, shuffle=False, drop_last=False)

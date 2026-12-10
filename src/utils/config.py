@@ -54,7 +54,7 @@ def apply_overrides(config: Dict[str, Any], overrides: Sequence[str]) -> Dict[st
         key_str = key_str.strip()
         val_str = val_str.strip()
 
-        # Ép kiểu tự động bằng YAML safe_load (hỗ trợ int, float, bool, None, string)
+
         parsed_val = yaml.safe_load(val_str)
 
         parts = key_str.split(".")
@@ -87,14 +87,14 @@ def load_config(
     with open(config_path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
 
-    # Xử lý kế thừa nếu có khóa _base_
+
     if "_base_" in cfg:
         base_rel_path = cfg.pop("_base_")
-        # Tìm đường dẫn file base: ưu tiên tính từ thư mục của file config hiện tại
+
         cfg_dir = os.path.dirname(os.path.abspath(config_path))
         candidate_path = os.path.join(cfg_dir, base_rel_path)
         if not os.path.exists(candidate_path):
-            # Thử tìm tương đối từ thư mục làm việc hiện tại
+
             candidate_path = base_rel_path
 
         base_cfg = load_config(candidate_path)
