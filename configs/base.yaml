@@ -1,4 +1,4 @@
-# Configuration cho Dự án Phân đoạn ảnh y tế Kvasir-SEG
+# Configuration 
 
 project_name: "phan_doan_anh_y_te"
 seed: 42
@@ -10,37 +10,37 @@ data:
   masks_dir: "./Kvasir-SEG/masks"
   bboxes_path: "./Kvasir-SEG/kavsir_bboxes.json"
   split_dir: "./splits"
-  image_size: 256                # Kích thước ảnh chuẩn (chia hết cho 32; có thể cấu hình 352 cho ablation)
-  use_augmentation: true         # Bật/tắt Data Augmentation (phục vụ Ablation Study Tuần 4)
-  batch_size: 8                  # Tối ưu cho Colab/Kaggle T4 GPU
+  image_size: 256                
+  use_augmentation: true         
+  batch_size: 8                 
   num_workers: 2
   pin_memory: true
-  # Chuẩn hóa ImageNet
+  
   mean: [0.485, 0.456, 0.406]
   std: [0.229, 0.224, 0.225]
 
-# Mô hình & Kiến trúc
+
 model:
-  name: "unet_scratch"           # Các tùy chọn: "unet_scratch", "unet_resnet34", "segformer_b0", "segformer_b2"
+  name: "unet_scratch"           
   in_channels: 3
-  num_classes: 1                 # Phân đoạn nhị phân (Polyp vs Background)
+  num_classes: 1                 
   encoder_pretrained: false
-  features: [64, 128, 256, 512]  # Kênh đặc trưng 4 tầng encoder (có thể giảm xuống [32, 64, 128, 256] khi thiếu VRAM)
+  features: [64, 128, 256, 512]  
 
 # Huấn luyện
 train:
   epochs: 50
-  optimizer: "adam"              # "adam", "adamw"
-  lr: 0.001                      # Learning rate cơ sở
+  optimizer: "adam"              
+  lr: 0.001                      
   weight_decay: 0.0001
-  grad_clip: 1.0                 # Max gradient norm (0 hoặc null để tắt)
-  scheduler: "cosine"            # "cosine", "plateau", "none"
+  grad_clip: 1.0                 
+  scheduler: "cosine"            
   warmup_epochs: 3
   min_lr: 0.00001
   early_stopping_patience: 10
-  amp: true                      # Mixed precision fp16 để tiết kiệm VRAM và tăng tốc
-  loss: "bce_dice"               # "bce_dice", "dice", "focal", "tversky"
-  loss_params: {}                # Tham số mở rộng cho hàm loss (bce_weight, dice_weight, smooth, v.v.)
+  amp: true                      
+  loss: "bce_dice"               
+  loss_params: {}                
 
 # Đánh giá & Lưu trữ
 eval:
@@ -52,10 +52,10 @@ eval:
   results_csv: "./outputs/results.csv"
   pred_dir: "./outputs/predictions"
 
-# Nhật ký & Giám sát huấn luyện (Logging)
+
 logging:
   use_csv: true
   use_wandb: true
   wandb_project: "kvasir-seg-polyp"
   wandb_entity: "daoviet-uet"
-  wandb_mode: "offline"          # "online", "offline", "disabled"
+  wandb_mode: "offline"          
