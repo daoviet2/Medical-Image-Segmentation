@@ -9,7 +9,6 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 from src.datasets.kvasir import build_dataloader
 from src.engine import evaluate
 from src.models import build_model, count_parameters
@@ -74,9 +73,9 @@ def compute_group_stats(values: List[float]):
     std_val = float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
     return mean_val, std_val
 
+
 def main():
     args = parse_args()
-
     if not os.path.exists(args.checkpoint):
         raise FileNotFoundError(f"Không tìm thấy file checkpoint: '{args.checkpoint}'")
 
@@ -99,22 +98,18 @@ def main():
         cfg = checkpoint["config"]
     else:
         cfg = load_config("configs/base.yaml")
-
     run_name = os.path.basename(os.path.dirname(os.path.abspath(args.checkpoint)))
     if not run_name or run_name in ["checkpoints", "."]:
         run_name = os.path.splitext(os.path.basename(args.checkpoint))[0]
-
     model = build_model(cfg).to(device)
     load_checkpoint(args.checkpoint, model=model, device=device)
     model.eval()
 
     n_params = count_parameters(model)
     print(f"Mô hình    : {cfg.get('model', {}).get('name', 'unet_scratch')} ({n_params:,} tham số)")
-
     print(f"Khởi tạo DataLoader cho tập: '{args.split}'...")
     loader = build_dataloader(args.split, cfg, shuffle=False, drop_last=False)
     print(f"  -> Tổng số mẫu: {len(loader.dataset)} ảnh")
-
     t_start = time.time()
     eval_res = evaluate(
         model=model,
@@ -125,7 +120,6 @@ def main():
     )
     total_eval_time = time.time() - t_start
     ms_per_image = round((total_eval_time / len(loader.dataset)) * 1000.0, 2)
-
     meta_path = os.path.join(cfg.get("data", {}).get("split_dir", "./splits"), "metadata.csv")
     meta_lookup: Dict[str, Dict[str, Any]] = {}
     if os.path.exists(meta_path):
@@ -133,7 +127,6 @@ def main():
             reader = csv.DictReader(f)
             for row in reader:
                 meta_lookup[row["id"]] = row
-
     pred_dir = cfg.get("eval", {}).get("pred_dir", "./outputs/predictions")
     os.makedirs(pred_dir, exist_ok=True)
     output_csv = args.output_csv or os.path.join(pred_dir, f"{run_name}_{args.split}_per_image.csv")
@@ -146,7 +139,6 @@ def main():
         "large": {"dice": [], "iou": []},
         "unknown": {"dice": [], "iou": []},
     }
-
     for record in eval_res["records"]:
         stem = record["id"]
         dice = float(record["dice"])
@@ -173,6 +165,7 @@ def main():
         else:
             group_data["unknown"]["dice"].append(dice)
             group_data["unknown"]["iou"].append(iou)
+
 
     with open(output_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=PER_IMAGE_COLUMNS)
@@ -213,3 +206,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -32,6 +32,7 @@ def load_rows(results_path=None):
     return validation_runs(read_rows(path))
 
 def confirmation_jobs(rows):
+
     experiments = (BASE, *EXPERIMENTS)
     missing = [item[2] for item in experiments if item[2] not in rows]
     if missing:
@@ -156,6 +157,7 @@ def training_command(config, name, seed, results_path=None):
     command = [sys.executable, "scripts/train.py", "--config", f"configs/{config}",
                "--seed", str(seed), "--run-name", name]
     if results_path is not None:
+
         path = Path(results_path).resolve().as_posix()
         command.extend(["--override", "eval.results_csv=" + json.dumps(path, ensure_ascii=False)])
     return command

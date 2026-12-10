@@ -15,7 +15,6 @@ def main():
         criterion = build_loss({"train": {"loss": name}})
         logits = torch.zeros_like(target, requires_grad=True)
 
-
         loss = criterion(logits, target[:, 0])
         torch.testing.assert_close(loss, torch.tensor(value))
         loss.backward()
@@ -25,7 +24,6 @@ def main():
         good_logits = (2 * target - 1) * 20
         assert criterion(good_logits, target) < criterion(-good_logits, target), name
 
-
         for mask in (target, torch.zeros_like(target)):
             extreme = torch.full_like(mask, -100, requires_grad=True)
             extreme_loss = criterion(extreme, mask)
@@ -34,7 +32,6 @@ def main():
             assert torch.isfinite(extreme.grad).all(), name
 
         print(f"{name}: {loss.item():.6f} OK")
-
 
 if __name__ == "__main__":
     main()

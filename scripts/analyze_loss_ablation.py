@@ -6,7 +6,6 @@ from zipfile import ZipFile
 import matplotlib.pyplot as plt
 import pandas as pd
 
-
 MODELS = ("unet_resnet34", "segformer_b2")
 LOSSES = ("bce_dice", "dice", "focal", "tversky")
 LOSS_LABELS = {
@@ -35,7 +34,6 @@ def parse_name(path: str) -> tuple[str, str, int] | None:
             if loss in LOSSES:
                 return model, loss, int(seed_text)
     return None
-
 
 def load_archives(input_dir: Path) -> pd.DataFrame:
     rows = []
@@ -73,7 +71,6 @@ def load_archives(input_dir: Path) -> pd.DataFrame:
         raise ValueError(f"Missing loss/model combinations: {sorted(missing)}")
     return result
 
-
 def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
 
     per_seed = (
@@ -92,7 +89,6 @@ def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
         )
     )
     return summary
-
 
 def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.7), constrained_layout=True)
@@ -126,7 +122,6 @@ def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
     fig.savefig(path, dpi=220, bbox_inches="tight")
     plt.close(fig)
 
-
 def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
 
     mean_per_loss = (
@@ -149,7 +144,6 @@ def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
     plt.close(fig)
     return top_cases
 
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path(r"C:\Users\admin\Downloads"))
@@ -165,7 +159,6 @@ def main() -> None:
     top_cases.to_csv(args.output_dir / "loss_ablation_top_disagreement_cases.csv", index=False)
     print(summary.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
     print(f"Saved outputs to: {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

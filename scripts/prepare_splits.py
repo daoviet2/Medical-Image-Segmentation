@@ -23,6 +23,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 def check_and_download_data(data_root: str) -> str:
+
     from src.datasets.kvasir import resolve_kvasir_root
 
     resolved = resolve_kvasir_root(data_root)
@@ -41,6 +42,7 @@ def check_and_download_data(data_root: str) -> str:
     return resolved
 
 def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tuple[List[str], Dict]:
+
     img_files = sorted([f for f in os.listdir(img_dir) if f.lower().endswith(".jpg")])
     mask_files = sorted([f for f in os.listdir(mask_dir) if f.lower().endswith(".jpg")])
 
@@ -79,6 +81,7 @@ def verify_dataset_integrity(img_dir: str, mask_dir: str, bbox_path: str) -> Tup
     return img_stems, bboxes
 
 def compute_metadata(stems: List[str], img_dir: str, mask_dir: str, bboxes: Dict) -> pd.DataFrame:
+
     records = []
     print(f"[Metadata] Đang tính toán kích thước và tỷ lệ diện tích polyp trên {len(stems)} ảnh...")
 
@@ -122,6 +125,7 @@ def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
                              train_count: int = 800,
                              val_count: int = 100,
                              test_count: int = 100) -> pd.DataFrame:
+
     total = len(df)
     assert train_count + val_count + test_count == total, f"Tổng số mẫu không khớp: {train_count} + {val_count} + {test_count} != {total}"
 
@@ -159,6 +163,7 @@ def perform_stratified_split(df: pd.DataFrame, seed: int = 42,
     return df
 
 def save_splits(df: pd.DataFrame, output_dir: str) -> None:
+
     os.makedirs(output_dir, exist_ok=True)
 
     for split_name in ["train", "val", "test"]:
@@ -174,6 +179,7 @@ def save_splits(df: pd.DataFrame, output_dir: str) -> None:
     print(f"[Save] Xuất metadata đầy đủ {len(df)} mẫu vào '{csv_path}'.")
 
 def print_summary_report(df: pd.DataFrame) -> None:
+
     print("\n" + "=" * 70)
     print(" BÁO CÁO PHÂN PHỐI DỮ LIỆU KVASIR-SEG (STRATIFIED 80/10/10)")
     print("=" * 70)

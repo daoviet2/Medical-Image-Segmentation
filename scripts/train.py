@@ -67,7 +67,6 @@ def parse_args():
     )
     return parser.parse_args()
 
-
 def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.device) -> float:
     model.eval()
     times = []
@@ -91,7 +90,6 @@ def measure_inference_speed(model: torch.nn.Module, val_loader, device: torch.de
             return round(float(sum(times) / len(times)), 2)
         except Exception:
             return 0.0
-
 
 def main():
     args = parse_args()
@@ -206,7 +204,7 @@ def main():
     print(f"Đã ghi kết quả Validation vào: {os.path.abspath(results_csv)}")
 
     if args.eval_test:
-        print("\n[LƯU Ý ĐẶC BIỆT] Đang kích hoạt đánh giá trên tập TEST SET...")
+        print("\n[LƯU Ý] Đang kích hoạt đánh giá trên tập TEST SET...")
         test_loader = build_dataloader("test", cfg, shuffle=False, drop_last=False)
         test_res = evaluate(
             model=model,

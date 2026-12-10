@@ -9,16 +9,16 @@ from src.utils.config import load_config
 
 def test_unet_resnet34():
     print("=" * 60)
-    print("BẮT ĐẦU KIỂM THỬ FEAT-014: U-Net Pretrained ResNet34")
+    print("BẮT ĐẦU KIỂM THỬ")
     print("=" * 60)
 
     assert "unet_resnet34" in MODEL_REGISTRY, "unet_resnet34 chưa được đăng ký trong MODEL_REGISTRY!"
-    print("[1/6] MODEL_REGISTRY chứa 'unet_resnet34': PASS")
+    print("[1/6] MODEL_REGISTRY chứa 'unet_resnet34'")
 
     cfg = {"model": {"name": "unet_resnet34", "encoder_weights": "imagenet"}}
     model = build_model(cfg)
     assert isinstance(model, UNetResNet34), "build_model không trả về đối tượng UNetResNet34!"
-    print("[2/6] build_model('unet_resnet34') thành công: PASS")
+    print("[2/6] build_model('unet_resnet34') thành công")
 
     n_params = count_parameters(model)
     print(f"  -> Tổng tham số: {n_params:,}")

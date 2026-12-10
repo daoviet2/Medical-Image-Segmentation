@@ -3,12 +3,10 @@ import csv
 import math
 from pathlib import Path
 
-
 if __package__:
     from .result_csv import read_by_id
 else:
     from result_csv import read_by_id
-
 
 def small_polyp_errors(paired_path, split_dir):
     paired = read_by_id(paired_path)
@@ -54,7 +52,6 @@ def small_polyp_errors(paired_path, split_dir):
         )
     return sorted(rows, key=lambda row: row["scratch_dice_rank"])
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paired-csv", type=Path, default=Path("outputs/predictions/scratch_vs_resnet34_paired.csv"))
@@ -68,7 +65,6 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(f"{args.output}: {len(rows)} small validation images, {sum(bool(row['review_for']) for row in rows)} selected.")
-
 
 if __name__ == "__main__":
     main()

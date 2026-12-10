@@ -44,6 +44,7 @@ class SyntheticDataset(Dataset):
 
         np.random.seed(42)
         for i in range(num_samples):
+
             img = np.random.randint(50, 180, (image_size, image_size, 3), dtype=np.uint8)
             mask = np.zeros((image_size, image_size), dtype=np.uint8)
 
@@ -90,6 +91,7 @@ def load_fixed_samples(
     num_samples: int = 10,
     synthetic: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, List[str], List[np.ndarray]]:
+
     if synthetic:
         ds = SyntheticDataset(num_samples=num_samples, image_size=cfg["data"]["image_size"])
         images = torch.stack([ds[i]["image"] for i in range(num_samples)], dim=0)
@@ -136,6 +138,7 @@ def load_fixed_samples(
             img_resized = cv2.resize(img_rgb, (image_size, image_size), interpolation=cv2.INTER_LINEAR)
             orig_images.append(img_resized)
         else:
+
             img_np = denormalize_image(images[len(orig_images)].numpy())
             orig_images.append(img_np)
 
@@ -150,6 +153,7 @@ def plot_overfit_results(
     ious: List[float],
     save_path: str,
 ) -> None:
+
     num_samples = len(orig_images)
     os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
 
@@ -230,6 +234,7 @@ def run_overfit_sanity(
     seed: int = 42,
     tag: Optional[str] = None,
 ) -> Dict[str, float]:
+
     seed_everything(seed)
     os.makedirs(output_dir, exist_ok=True)
 

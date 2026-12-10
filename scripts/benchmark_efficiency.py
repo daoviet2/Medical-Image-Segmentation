@@ -12,7 +12,6 @@ import torch.nn as nn
 from src.models import build_model, count_parameters
 from src.utils.seed import seed_everything
 
-
 def benchmark_model(
     model: nn.Module,
     device: torch.device,
@@ -24,10 +23,8 @@ def benchmark_model(
     model.eval()
     dummy_input = torch.randn(batch_size, 3, image_size, image_size, device=device)
 
-
     n_params = count_parameters(model)
     n_params_m = round(n_params / 1e6, 2)
-
 
     with torch.no_grad():
         for _ in range(warmup_runs):
@@ -35,10 +32,8 @@ def benchmark_model(
         if device.type == "cuda":
             torch.cuda.synchronize()
 
-
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
-
 
     times = []
     with torch.no_grad():
@@ -65,7 +60,6 @@ def benchmark_model(
         "fps": round(fps, 1),
         "peak_mem_mb": round(peak_mem_mb, 1),
     }
-
 
 def main():
     parser = argparse.ArgumentParser(description="Benchmark hiệu năng tính toán CNN vs Transformer.")
@@ -112,7 +106,6 @@ def main():
     os.makedirs(os.path.dirname(args.output_csv), exist_ok=True)
     df.to_csv(args.output_csv, index=False, encoding="utf-8")
     print(f"\n[OK] Đã lưu bảng kết quả vào: {args.output_csv}")
-
 
 if __name__ == "__main__":
     main()
