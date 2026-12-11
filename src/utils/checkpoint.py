@@ -31,7 +31,10 @@ def load_checkpoint(
     if not os.path.exists(filepath):
         raise FileNotFoundError(f"Không tìm thấy file checkpoint: '{filepath}'")
 
-    checkpoint = torch.load(filepath, map_location=device)
+    try:
+        checkpoint = torch.load(filepath, map_location=device, weights_only=False)
+    except TypeError:
+        checkpoint = torch.load(filepath, map_location=device)
 
     if model is not None:
         model_state = checkpoint.get("model_state", checkpoint)

@@ -615,7 +615,7 @@ def evaluate_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
                 }
             )
 
-        if (idx + 1) % 10 == 0 or (idx + 1) == n_samples:
+        if idx == 0 or (idx + 1) % 5 == 0 or (idx + 1) == n_samples:
             elapsed = time.time() - t0
             print(f"[{args.split}] Processed {idx + 1}/{n_samples} images ({elapsed:.1f}s)", flush=True)
 
