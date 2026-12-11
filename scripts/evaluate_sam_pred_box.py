@@ -433,6 +433,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Also run SAM GT-box oracle on the same image embeddings and save sam_gt_box_per_image.csv.",
     )
+    parser.add_argument(
+        "--wandb-mode",
+        choices=("disabled", "offline", "online"),
+        default="disabled",
+        help="Weights & Biases logging mode (default: disabled).",
+    )
     return parser.parse_args()
 
 
@@ -622,6 +628,7 @@ def evaluate_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
         "limit": args.limit,
         "save_vis": args.save_vis,
         "with_gt_oracle": bool(args.with_gt_oracle),
+        "wandb_mode": getattr(args, "wandb_mode", "disabled"),
     }
 
     pkg_versions = get_package_versions()
@@ -688,6 +695,47 @@ def evaluate_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
             f"[s{seed}] ResNet34 Dice={cnn_scores['dice_mean']:.4f}, IoU={cnn_scores['iou_mean']:.4f} | "
             f"Pipeline Dice={pipe_scores['dice_mean']:.4f}, IoU={pipe_scores['iou_mean']:.4f}"
         )
+
+        wandb_mode = getattr(args, "wandb_mode", "disabled")
+        if wandb_mode != "disabled":
+            try:
+                import wandb
+
+                log_cfg = cfg.get("logging", {})
+                run_name = f"sam_vit_b_pred_box_s{seed}_{image_size}_{args.split}"
+                wb_run = wandb.init(
+                    project=log_cfg.get("wandb_project", "kvasir-seg-polyp"),
+                    entity=log_cfg.get("wandb_entity", "daoviet-uet"),
+                    name=run_name,
+                    mode=wandb_mode,
+                    config=manifest,
+                    tags=["sam", "pred_box", args.split, f"s{seed}"],
+                    reinit=True,
+                )
+                delta_d = pipe_scores["dice_mean"] - cnn_scores["dice_mean"]
+                delta_u = pipe_scores["iou_mean"] - cnn_scores["iou_mean"]
+                wb_run.log({
+                    f"{args.split}/resnet34_dice_mean": cnn_scores["dice_mean"],
+                    f"{args.split}/resnet34_iou_mean": cnn_scores["iou_mean"],
+                    f"{args.split}/pipeline_dice_mean": pipe_scores["dice_mean"],
+                    f"{args.split}/pipeline_iou_mean": pipe_scores["iou_mean"],
+                    f"{args.split}/delta_dice_mean": delta_d,
+                    f"{args.split}/delta_iou_mean": delta_u,
+                    f"{args.split}/empty_prompt_count": manifest["metrics_summary"]["empty_prompt_count"],
+                    f"{args.split}/degenerate_box_count": manifest["metrics_summary"]["degenerate_box_count"],
+                })
+                vis_files = sorted((seed_dir / "vis").glob("*.png"))[:5]
+                if vis_files:
+                    wb_run.log({
+                        f"{args.split}/samples": [
+                            wandb.Image(str(vp), caption=vp.stem) for vp in vis_files
+                        ]
+                    })
+                wb_run.save(str(csv_path), base_path=str(seed_dir))
+                wb_run.save(str(manifest_path), base_path=str(seed_dir))
+                wb_run.finish()
+            except Exception as wb_err:
+                print(f"[Cảnh báo WandB s{seed}] Không thể đồng bộ WandB: {wb_err}")
 
     if args.with_gt_oracle:
         oracle_path = args.output_dir / args.split / "sam_gt_box_per_image.csv"
