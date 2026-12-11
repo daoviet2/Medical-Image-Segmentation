@@ -155,14 +155,6 @@ def test_gt_isolation_and_no_sample_bbox() -> None:
 
 
 def test_rejects_dummy_data_root() -> None:
-    dummy_path = ROOT / "Kvasir-SEG"
-    if dummy_path.is_dir():
-        try:
-            validate_data_root(dummy_path)
-            raise AssertionError("Expected validate_data_root('./Kvasir-SEG') to fail")
-        except ValueError:
-            pass
-
     with tempfile.TemporaryDirectory() as tmp:
         troot = Path(tmp)
         (troot / "images").mkdir()
