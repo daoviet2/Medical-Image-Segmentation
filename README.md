@@ -272,14 +272,40 @@ $resnetCheckpoint = "./outputs/checkpoints/unet_resnet34_bce_dice_s42_256/best.p
 python scripts/reproduce_cnn.py --source-dir outputs --output-dir outputs/reproduced_cnn_full --dataset-zip "$datasetZip" --scratch "$scratchCheckpoint" --resnet "$resnetCheckpoint"
 ```
 
-Đối chiếu các tệp sau trong thư mục đã truyền cho `--output-dir`:
+### 6.2. Đánh giá và tái lập pipeline U-Net ResNet34 → Hộp dự đoán → SAM ViT-B
 
-| Tệp đầu ra | Mốc đối chiếu với bộ kết quả tuần 4–5 |
-|---|---|
-| `aggregate_report.md`, `aggregate_summary.csv`, `sensitivity.md` | 29 run validation thành 13 nhóm cấu hình. U-Net ResNet34 `lr1e4` qua ba seed đạt Dice **0.8867 ± 0.0112** và IoU **0.8230 ± 0.0164**. |
-| `predictions/scratch_vs_resnet34_paired.csv` | 100 ID khớp `splits/val.txt`. Mỗi dòng chứa điểm hai mô hình trên cùng ảnh, trung bình qua seed 42, 100 và 2026. |
-| `predictions/cnn_small_polyp_errors.csv` | 20 ảnh có `polyp_ratio < 0.05`; 4 ID có giá trị ở cột `review_for`. |
-| `predictions/cnn_boundary_review.csv`, `predictions/cnn_boundary_examples/` | Khi chạy đầy đủ có 14 dòng (7 ảnh × 2 mô hình) và 7 hình PNG. Dice và IoU ở đây là điểm của seed 42. |
+Thí nghiệm bổ sung đo sự thay đổi Macro Dice và Macro IoU trên không gian `256 × 256` khi SAM ViT-B nhận hộp tự động từ dự đoán của U-Net ResNet34 (`lr = 1e-4`, `bce_dice`) thay vì hộp từ mask thật (`clean1px`).
+
+- **Môi trường & thư viện:** Python 3.11+, cài thêm `segment-anything` (trong [`requirements.txt`](requirements.txt)):
+  ```bash
+  pip install git+https://github.com/facebookresearch/segment-anything.git
+  ```
+- **Cấu hình khóa trước khi chạy Test:** ảnh `256 × 256`, ngưỡng CNN `0.5`, lọc liên thông 8-neighbor `clean1px`, một hộp bao chung `[xmin, ymin, xmax, ymax]`, `padding = 0`, không mở rộng hộp suy biến, `multimask_output = False`; ngưỡng không đổi `|Δ| < 0.01`, kiểm định Wilcoxon signed-rank ghép cặp trên 100 ID và bootstrap 95% CI theo ID (`10,000` lần, `seed = 42`).
+
+```bash
+# 1. Kiểm thử đơn vị (hộp, cô lập GT, quy ước empty-mask)
+python scripts/test_sam_pred_box.py --skip-smoke
+
+# 2. Đánh giá Validation để đối chiếu baseline và khóa cấu hình
+python scripts/evaluate_sam_pred_box.py \
+  --resnet-checkpoints outputs/checkpoints/unet_resnet34/best_s42.pth \
+  --sam-checkpoint outputs/checkpoints/sam_vit_b_01ec64.pth \
+  --data-root ./src/datasets/Kvasir-SEG \
+  --split val
+
+# 3. Đánh giá Test đủ 3 seed (42, 100, 2026) trong một lượt dùng chung embedding SAM
+python scripts/evaluate_sam_pred_box.py \
+  --resnet-checkpoints \
+    outputs/checkpoints/unet_resnet34/best_s42.pth \
+    outputs/checkpoints/unet_resnet34/best_s100.pth \
+    outputs/checkpoints/unet_resnet34/best_s2026.pth \
+  --sam-checkpoint outputs/checkpoints/sam_vit_b_01ec64.pth \
+  --data-root ./src/datasets/Kvasir-SEG \
+  --split test
+
+# 4. Tổng hợp 3 seed, kiểm định thống kê, phân tích lỗi và dựng hình các ca điển hình
+python scripts/analyze_sam_pred_box.py --data-root ./src/datasets/Kvasir-SEG
+```
 
 ---
 
