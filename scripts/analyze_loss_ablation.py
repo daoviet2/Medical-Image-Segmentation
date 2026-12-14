@@ -1,9 +1,3 @@
-"""Create quantitative loss-ablation tables and charts from per-image CSV ZIPs.
-
-The input archives contain per-image validation metrics for U-Net ResNet34 and
-SegFormer-B2. No checkpoint or predicted mask is needed for this analysis.
-"""
-
 import argparse
 import re
 from pathlib import Path
@@ -11,7 +5,6 @@ from zipfile import ZipFile
 
 import matplotlib.pyplot as plt
 import pandas as pd
-
 
 MODELS = ("unet_resnet34", "segformer_b2")
 LOSSES = ("bce_dice", "dice", "focal", "tversky")
@@ -27,13 +20,12 @@ SOURCE_PATTERNS = (
     "predictions-*.zip",
 )
 
-
 def parse_name(path: str) -> tuple[str, str, int] | None:
-    """Return model, loss and seed for standard 256px runs only."""
+
     stem = Path(path).stem.removesuffix("_val_per_image")
     match = re.fullmatch(r"(.+)_s(\d+)_256", stem)
     if not match:
-        return None  # excludes altered settings, e.g. an lr1e4 run
+        return None
     model_loss, seed_text = match.groups()
     for model in MODELS:
         prefix = f"{model}_"
@@ -42,7 +34,6 @@ def parse_name(path: str) -> tuple[str, str, int] | None:
             if loss in LOSSES:
                 return model, loss, int(seed_text)
     return None
-
 
 def load_archives(input_dir: Path) -> pd.DataFrame:
     rows = []
@@ -80,9 +71,8 @@ def load_archives(input_dir: Path) -> pd.DataFrame:
         raise ValueError(f"Missing loss/model combinations: {sorted(missing)}")
     return result
 
-
 def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
-    """Average each run over images, then report mean/std across seeds."""
+
     per_seed = (
         frame.groupby(["model", "loss", "seed"], as_index=False)[["dice", "iou"]]
         .mean()
@@ -99,7 +89,6 @@ def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
         )
     )
     return summary
-
 
 def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.7), constrained_layout=True)
@@ -133,9 +122,8 @@ def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
     fig.savefig(path, dpi=220, bbox_inches="tight")
     plt.close(fig)
 
-
 def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
-    """Show images where losses have the widest Dice range after seed averaging."""
+
     mean_per_loss = (
         per_image.groupby(["model", "loss", "id"], as_index=False)["dice"].mean()
     )
@@ -156,7 +144,6 @@ def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
     plt.close(fig)
     return top_cases
 
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path(r"C:\Users\admin\Downloads"))
@@ -172,7 +159,6 @@ def main() -> None:
     top_cases.to_csv(args.output_dir / "loss_ablation_top_disagreement_cases.csv", index=False)
     print(summary.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
     print(f"Saved outputs to: {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

@@ -1,9 +1,3 @@
-"""Script hỗ trợ tải và giải nén bộ dữ liệu Kvasir-SEG tự động từ nguồn chính thức.
-
-Dữ liệu gốc được cung cấp bởi Simula Research Laboratory:
-https://datasets.simula.no/kvasir-seg/
-"""
-
 import os
 import shutil
 import ssl
@@ -22,7 +16,6 @@ KVASIR_SEG_URL = "https://datasets.simula.no/downloads/kvasir-seg.zip"
 TARGET_DIR = "./Kvasir-SEG"
 ZIP_PATH = "./kvasir-seg.zip"
 
-
 def _has_valid_dataset(directory: str) -> bool:
     images_dir = os.path.join(directory, "images")
     masks_dir = os.path.join(directory, "masks")
@@ -32,13 +25,12 @@ def _has_valid_dataset(directory: str) -> bool:
     mask_count = len([f for f in os.listdir(masks_dir) if f.lower().endswith((".jpg", ".png"))])
     return img_count >= 1000 and mask_count >= 1000
 
-
 def _download_file(url: str, dest_path: str, ssl_context: ssl.SSLContext) -> None:
     req = urllib.request.Request(
         url,
         headers={"User-Agent": "Mozilla/5.0 (compatible; KvasirSEG-Downloader/1.0)"},
     )
-    chunk_size = 256 * 1024  # 256 KB
+    chunk_size = 256 * 1024
     with urllib.request.urlopen(req, context=ssl_context, timeout=60) as response:
         total_size = int(response.headers.get("Content-Length", 0))
         downloaded = 0
@@ -61,16 +53,14 @@ def _download_file(url: str, dest_path: str, ssl_context: ssl.SSLContext) -> Non
                 sys.stdout.flush()
     print()
 
-
 def _find_extracted_root(search_dir: str) -> str:
     for root, dirs, _ in os.walk(search_dir):
         if "images" in dirs and "masks" in dirs:
             return root
     raise RuntimeError(f"Không tìm thấy thư mục 'images' và 'masks' sau khi giải nén tại '{search_dir}'.")
 
-
 def _find_kaggle_input_dataset() -> str:
-    """Tự động quét /kaggle/input nếu thành viên đã gắn sẵn Kvasir-SEG qua nút Add Input trên Kaggle."""
+
     kaggle_input = "/kaggle/input"
     if not os.path.isdir(kaggle_input):
         return ""
@@ -83,15 +73,13 @@ def _find_kaggle_input_dataset() -> str:
             return root
     return ""
 
-
 def download_and_extract(target_dir: str = TARGET_DIR) -> str:
-    # 1. Ưu tiên kiểm tra /kaggle/input trên môi trường Kaggle để tiết kiệm 20GB /kaggle/working
+
     kaggle_dir = _find_kaggle_input_dataset()
     if kaggle_dir:
         print(f"[Info] Phát hiện Kvasir-SEG đã gắn sẵn trên Kaggle Input tại '{kaggle_dir}'. Không cần tải lại.")
         return kaggle_dir
 
-    # 2. Kiểm tra target_dir và các đường dẫn phổ biến nếu dùng mặc định
     candidates = [target_dir]
     if os.path.normpath(target_dir) == os.path.normpath(TARGET_DIR):
         candidates.extend([
@@ -149,7 +137,6 @@ def download_and_extract(target_dir: str = TARGET_DIR) -> str:
 
     print(f"[Success] Đã giải nén dữ liệu thành công vào '{target_dir}'.")
     return target_dir
-
 
 if __name__ == "__main__":
     download_and_extract()

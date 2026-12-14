@@ -1,14 +1,3 @@
-"""Script đo lường và so sánh chi phí tính toán (Parameters, Latency, FPS, GPU Memory).
-
-Phục vụ nhiệm vụ của TV2 (Đức - Slide 10):
-- Mặc định so sánh 3 mô hình chính: U-Net Scratch, U-Net ResNet34, SegFormer-B2
-  (hỗ trợ --include-b0 nếu cần đối chiếu mở rộng).
-- Hỗ trợ đo theo nhiều batch size (ví dụ 1, 8) và precision (fp32, fp16/AMP).
-- Đo độ trễ suy luận (mean ± std ms/ảnh), thông lượng (FPS) và VRAM đỉnh (MB)
-  trên cùng một phần cứng GPU.
-- Xuất bảng CSV chuẩn máy đọc và file metadata JSON ghi rõ cấu hình đo.
-"""
-
 import argparse
 import datetime
 import json
@@ -27,16 +16,13 @@ import torch.nn as nn
 from src.models import build_model, count_parameters
 from src.utils.seed import seed_everything
 
-
 def _sample_std(values: List[float]) -> float:
-    """Tính độ lệch chuẩn mẫu (ddof=1)."""
     n = len(values)
     if n <= 1:
         return 0.0
     mean_v = sum(values) / n
     var = sum((x - mean_v) ** 2 for x in values) / (n - 1)
     return math.sqrt(var)
-
 
 def benchmark_model(
     model: nn.Module,
@@ -57,7 +43,6 @@ def benchmark_model(
     n_params = count_parameters(model)
     n_params_m = round(n_params / 1e6, 2)
 
-    # Warmup
     with torch.no_grad():
         for _ in range(warmup_runs):
             with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp_fp16):
@@ -66,7 +51,6 @@ def benchmark_model(
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats(device)
 
-    # Timed runs
     per_img_latencies: List[float] = []
     with torch.no_grad():
         for _ in range(test_runs):
@@ -97,7 +81,6 @@ def benchmark_model(
         "peak_mem_mb": round(peak_mem_mb, 1),
     }
 
-
 def _parse_int_list(raw: str) -> List[int]:
     return [int(item.strip()) for item in raw.split(",") if item.strip()]
 
@@ -106,7 +89,7 @@ def _parse_str_list(raw: str) -> List[str]:
     return [item.strip().lower() for item in raw.split(",") if item.strip()]
 
 
-def main() -> None:
+def main():
     parser = argparse.ArgumentParser(description="Benchmark hiệu năng tính toán CNN vs Transformer.")
     parser.add_argument("--device", type=str, default=None, help="'cuda' hoặc 'cpu'")
     parser.add_argument("--image_size", type=int, default=256, help="Kích thước ảnh vuông (mặc định: 256)")
@@ -278,7 +261,6 @@ def main() -> None:
 
     print(f"\n[OK] Đã lưu bảng CSV vào: {out_csv_abs}")
     print(f"[OK] Đã lưu metadata JSON vào: {meta_path}")
-
 
 if __name__ == "__main__":
     main()

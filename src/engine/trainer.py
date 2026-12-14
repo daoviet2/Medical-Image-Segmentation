@@ -1,15 +1,3 @@
-"""Bộ máy huấn luyện (Trainer) dùng chung cho các mô hình phân đoạn (U-Net, SegFormer).
-
-Tính năng:
-- Hỗ trợ Mixed Precision (AMP `torch.amp.autocast` + `GradScaler`) tự động thích ứng với GPU / CPU.
-- Hỗ trợ Gradient Clipping (`torch.nn.utils.clip_grad_norm_`) kèm gọi `scaler.unscale_`.
-- Hỗ trợ Scheduler linh hoạt: Warmup + Cosine Annealing, ReduceLROnPlateau, None.
-- Tự động lưu checkpoint `last.pth` và `best.pth` theo Val Dice cao nhất.
-- Hỗ trợ Early Stopping theo Val Dice với tham số `patience`.
-- Tích hợp `ExperimentLogger` đồng bộ đa kênh: CSV, TensorBoard, Weights & Biases (WandB).
-- Hỗ trợ khôi phục (Resume) tiếp tục huấn luyện trơn tru từ checkpoint đã lưu.
-"""
-
 import math
 import os
 import time
@@ -24,9 +12,7 @@ from src.utils.checkpoint import load_checkpoint, save_checkpoint
 from src.utils.logger import ExperimentLogger
 from src.utils.metrics import dice_iou_per_sample
 
-
 def build_optimizer(model: nn.Module, train_cfg: Dict[str, Any]) -> torch.optim.Optimizer:
-    """Khởi tạo Optimizer (Adam hoặc AdamW) dựa trên cấu hình."""
     opt_name = str(train_cfg.get("optimizer", "adam")).lower()
     lr = float(train_cfg.get("lr", 1e-3))
     weight_decay = float(train_cfg.get("weight_decay", 1e-4))
@@ -38,13 +24,11 @@ def build_optimizer(model: nn.Module, train_cfg: Dict[str, Any]) -> torch.optim.
     else:
         raise ValueError(f"Optimizer '{opt_name}' không được hỗ trợ (chọn 'adam' hoặc 'adamw').")
 
-
 def build_scheduler(
     optimizer: torch.optim.Optimizer,
     train_cfg: Dict[str, Any],
     total_epochs: int,
 ) -> Optional[Any]:
-    """Khởi tạo Learning Rate Scheduler dựa trên cấu hình."""
     sched_type = str(train_cfg.get("scheduler", "cosine")).lower()
     if sched_type == "none":
         return None
@@ -56,17 +40,15 @@ def build_scheduler(
         cosine_steps = max(1, total_epochs - 1 - warmup)
 
         def lr_lambda(epoch: int) -> float:
-            # 1. Giai đoạn Linear Warmup
             if epoch < warmup:
                 return float(epoch + 1) / float(max(1, warmup))
-            # 2. Giai đoạn Cosine Annealing về min_lr
+
             progress = min(1.0, float(epoch - warmup) / float(cosine_steps))
             cosine_decay = 0.5 * (1.0 + math.cos(math.pi * progress))
             ratio = min_lr / base_lr if base_lr > 0 else 0.0
             return ratio + (1.0 - ratio) * cosine_decay
 
         return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
-
     elif sched_type == "plateau":
         patience = int(train_cfg.get("early_stopping_patience", 10)) // 2
         min_lr = float(train_cfg.get("min_lr", 1e-5))
@@ -81,9 +63,7 @@ def build_scheduler(
     else:
         raise ValueError(f"Scheduler '{sched_type}' không được hỗ trợ (chọn 'cosine', 'plateau', hoặc 'none').")
 
-
 class Trainer:
-    """Lớp điều phối toàn bộ chu trình huấn luyện và kiểm thử mô hình."""
 
     def __init__(
         self,
@@ -102,7 +82,6 @@ class Trainer:
         train_cfg = self.config.get("train", {})
         eval_cfg = self.config.get("eval", {})
 
-        # 1. Cấu hình thiết bị
         if device is None:
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         elif isinstance(device, str):
@@ -115,19 +94,15 @@ class Trainer:
         self.train_loader = train_loader
         self.val_loader = val_loader
 
-        # 2. Siêu tham số huấn luyện
         self.epochs = int(train_cfg.get("epochs", 50))
         self.start_epoch = 1
         self.grad_clip = float(train_cfg.get("grad_clip", 1.0)) if train_cfg.get("grad_clip") is not None else 0.0
         self.early_stopping_patience = int(train_cfg.get("early_stopping_patience", 10))
         self.threshold = float(eval_cfg.get("threshold", 0.5))
 
-        # 3. Bộ tối ưu và lịch học
         self.optimizer = optimizer or build_optimizer(self.model, train_cfg)
         self.scheduler = scheduler if scheduler is not None else build_scheduler(self.optimizer, train_cfg, self.epochs)
 
-        # 4. Mixed Precision (AMP)
-        # Tự động tắt AMP nếu chạy trên CPU để tránh ngoại lệ
         enable_amp = bool(train_cfg.get("amp", True)) and (self.device.type == "cuda")
         self.use_amp = enable_amp
         if hasattr(torch.amp, "GradScaler"):
@@ -135,11 +110,9 @@ class Trainer:
         else:
             self.scaler = torch.cuda.amp.GradScaler(enabled=self.use_amp)
 
-        # 5. Theo dõi kỷ lục mô hình
         self.best_val_dice = -1.0
         self.best_epoch = 0
 
-        # 6. Checkpoint và Logger
         self.checkpoint_dir = eval_cfg.get("checkpoint_dir", "./outputs/checkpoints")
         self.log_dir = eval_cfg.get("log_dir", "./outputs/logs")
         self.run_name = run_name or f"run_{int(time.time())}"
@@ -154,7 +127,6 @@ class Trainer:
             )
 
     def train_one_epoch(self, epoch: int) -> Tuple[float, float]:
-        """Huấn luyện mô hình trong 1 epoch."""
         self.model.train()
         total_loss = 0.0
         total_dice = 0.0
@@ -177,15 +149,12 @@ class Trainer:
 
             self.optimizer.zero_grad()
 
-            # Forward pass với AMP
             with torch.amp.autocast(device_type=self.device.type, enabled=self.use_amp):
                 logits = self.model(images)
                 loss = self.criterion(logits, masks)
 
-            # Backward pass với GradScaler
             self.scaler.scale(loss).backward()
 
-            # Gradient clipping (phải unscale trước khi clip norm)
             if self.grad_clip > 0:
                 self.scaler.unscale_(self.optimizer)
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=self.grad_clip)
@@ -193,7 +162,6 @@ class Trainer:
             self.scaler.step(self.optimizer)
             self.scaler.update()
 
-            # Tính toán thống kê theo dõi
             total_loss += loss.item()
             num_batches += 1
 
@@ -207,7 +175,6 @@ class Trainer:
         return epoch_loss, epoch_dice
 
     def fit(self) -> Dict[str, Any]:
-        """Vòng lặp huấn luyện chính qua toàn bộ các epoch."""
         if self.train_loader is None or self.val_loader is None:
             raise ValueError("train_loader và val_loader bắt buộc phải được cung cấp trước khi gọi fit().")
 
@@ -224,10 +191,8 @@ class Trainer:
             last_epoch = epoch
             t0 = time.time()
 
-            # 1. Huấn luyện 1 epoch
             train_loss, train_dice = self.train_one_epoch(epoch)
 
-            # 2. Đánh giá trên tập Validation
             val_res = evaluate(
                 model=self.model,
                 dataloader=self.val_loader,
@@ -239,7 +204,6 @@ class Trainer:
             val_dice = val_res["dice_mean"]
             val_iou = val_res["iou_mean"]
 
-            # 3. Cập nhật Learning Rate Scheduler
             if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
                 self.scheduler.step(val_dice)
             elif self.scheduler is not None:
@@ -248,12 +212,10 @@ class Trainer:
             current_lr = self.optimizer.param_groups[0]["lr"]
             epoch_time_s = time.time() - t0
 
-            # 4. Đo bộ nhớ GPU đỉnh
             gpu_mem_mb = 0.0
             if self.device.type == "cuda":
                 gpu_mem_mb = float(torch.cuda.max_memory_allocated(self.device) / (1024.0 * 1024.0))
 
-            # 5. Kiểm tra kỷ lục điểm Val Dice
             is_best = val_dice > self.best_val_dice
             if is_best:
                 self.best_val_dice = val_dice
@@ -262,7 +224,6 @@ class Trainer:
             else:
                 patience_counter += 1
 
-            # 6. Lưu checkpoint: luôn lưu last.pth và cập nhật best.pth nếu đạt kỷ lục
             state = {
                 "epoch": epoch,
                 "model_state": self.model.state_dict(),
@@ -279,7 +240,6 @@ class Trainer:
             best_path = os.path.join(run_ckpt_dir, "best.pth")
             save_checkpoint(state, filepath=last_path, is_best=is_best, best_filepath=best_path)
 
-            # 7. Ghi nhận log đa kênh
             metrics_entry = {
                 "epoch": epoch,
                 "lr": current_lr,
@@ -302,7 +262,6 @@ class Trainer:
                 f"Time: {epoch_time_s:.1f}s {'(BEST)' if is_best else ''}"
             )
 
-            # 8. Kiểm tra Early Stopping
             if patience_counter >= self.early_stopping_patience:
                 print(
                     f"\n[Dừng sớm - Early Stopping] Val Dice không cải thiện qua {self.early_stopping_patience} epoch liên tiếp. "
@@ -310,7 +269,6 @@ class Trainer:
                 )
                 break
 
-        # 9. Tải trọng số tốt nhất lên WandB Artifacts nếu đang bật WandB
         best_ckpt = os.path.join(self.checkpoint_dir, self.run_name, "best.pth")
         if os.path.exists(best_ckpt):
             self.logger.log_model_artifact(best_ckpt)
@@ -330,7 +288,6 @@ class Trainer:
         }
 
     def resume_from(self, checkpoint_path: str) -> None:
-        """Nạp lại trạng thái huấn luyện từ checkpoint để tiếp tục chạy."""
         cp = load_checkpoint(
             filepath=checkpoint_path,
             model=self.model,
