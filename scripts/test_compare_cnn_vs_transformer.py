@@ -1,13 +1,11 @@
-"""Unit test cho scripts/compare_cnn_vs_transformer.py (không import torch/transformers)."""
-
 import csv
 import math
 import os
 import sys
 from pathlib import Path
-
 import pandas as pd
 import pytest
+#unit test, không import torch/transformers
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -29,8 +27,6 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
     categories = (["small"] * 20) + (["medium"] * 53) + (["large"] * 27)
     seeds = [42, 100, 2026]
 
-    # Cấu hình điểm có quy luật để kiểm chứng chính xác bằng tay
-    # Mỗi seed có offset khác nhau để std qua seed > 0 và kiểm chứng đúng công thức ddof=1
     seed_offsets = {42: -0.01, 100: 0.00, 2026: 0.02}
     base_dice = {
         "unet_scratch": {"small": 0.72, "medium": 0.86, "large": 0.75},
@@ -56,7 +52,6 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
                 writer.writeheader()
                 for idx, cat in enumerate(categories):
                     img_id = f"img_{idx:03d}"
-                    # Đổi một ảnh medium cuối cùng để có 1 ca ResNet34 thắng SegFormer-B2 (win=99, loss=1)
                     if model == "segformer_b2" and idx == 72:
                         dice = 0.8500
                     else:
@@ -80,7 +75,6 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
             for cat in ("small", "medium", "large"):
                 expected_seed_cat[model][cat].append(sum(dices_by_cat[cat]) / len(dices_by_cat[cat]))
 
-    # Tạo results.csv giả lập (train time & wandb url)
     results_csv = root / "results.csv"
     with results_csv.open("w", newline="", encoding="utf-8") as f:
         fieldnames = [
@@ -185,7 +179,6 @@ def test_compare_metrics_and_outputs(tmp_path: Path):
         assert row["dice_mean"] == pytest.approx(round(m, 4), abs=1e-4)
         assert row["dice_std"] == pytest.approx(round(s, 4), abs=1e-4)
 
-    # 3. Kiểm chứng ghép cặp Win/Loss/Tie (SegFormer-B2 thắng 99, thua 1 trước ResNet34)
     paired_sum_df = pd.read_csv(artifacts["paired_summary_csv"])
     row_b2_res = paired_sum_df[
         (paired_sum_df["comparison"] == "SegFormer-B2 vs U-Net ResNet34")
@@ -195,7 +188,6 @@ def test_compare_metrics_and_outputs(tmp_path: Path):
     assert int(row_b2_res["losses"]) == 1
     assert int(row_b2_res["ties"]) == 0
 
-    # 4. Kiểm chứng toàn bộ file output tồn tại và khác rỗng
     for key in (
         "overall_csv",
         "stratified_csv",
@@ -241,7 +233,6 @@ def test_id_and_category_mismatch_raises(tmp_path: Path):
             output_dir=str(tmp_path / "out_bad_cat"),
         )
 
-    # Khôi phục rồi sửa ID ảnh
     df.loc[0, "size_category"] = "small"
     df.loc[0, "id"] = "img_wrong_id"
     df.to_csv(bad_file, index=False)
@@ -275,7 +266,6 @@ def test_segformer_lr1e4_variant_and_missing_variant_hint(tmp_path: Path):
     assert "`lr = 1e-4`" in md_text
     assert "`1e-4` AdamW cho SegFormer-B2" in md_text
 
-    # Nếu chỉ có bản gốc unet_resnet34 chưa tune mà đang yêu cầu variant lr1e4 -> báo lỗi có gợi ý
     dir_untuned = tmp_path / "untuned_resnet"
     pred_u, res_u, bench_u, _, _ = _create_synthetic_dataset(
         dir_untuned, model_variants={"unet_scratch": "", "unet_resnet34": "", "segformer_b2": ""}

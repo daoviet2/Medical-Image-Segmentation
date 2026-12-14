@@ -1,17 +1,3 @@
-"""Tổng hợp số liệu, kiểm tra nhất quán, xuất Excel/CSV, vẽ biểu đồ 300 DPI và tạo báo cáo Mục II.2 cho TV2 (Đức).
-
-So sánh chuẩn xác 3 mô hình chính trên cùng split (mặc định: test) và cùng các seed (42, 100, 2026):
-1. U-Net Scratch (`unet_scratch`)
-2. U-Net ResNet34 (`unet_resnet34`)
-3. SegFormer-B2 (`segformer_b2`)
-
-Nguyên tắc thống kê:
-- Không trộn độ lệch chuẩn giữa các ảnh với độ lệch chuẩn giữa các seed.
-- Với từng seed: tính trung bình Dice/IoU trên toàn tập và trên từng nhóm kích thước (small, medium, large).
-- Sau đó mới tính mean và sample std (ddof=1) qua các seed khớp nhau.
-- Script thuần Python/NumPy/Pandas/Matplotlib (không import torch hay transformers).
-"""
-
 import argparse
 import csv
 import json
@@ -22,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+#tổng hợp số liệu và vẽ biểu đồ so sánh
 if "MPLCONFIGDIR" not in os.environ:
     os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib")
 
@@ -73,7 +60,6 @@ DEFAULT_MODEL_VARIANTS: Dict[str, str] = {
 
 
 def parse_model_variants(raw_items: Optional[Sequence[str]]) -> Dict[str, str]:
-    """Phân tích các cặp model=variant (ghi đè lên DEFAULT_MODEL_VARIANTS)."""
     variants = dict(DEFAULT_MODEL_VARIANTS)
     if not raw_items:
         return variants
@@ -88,14 +74,12 @@ def parse_model_variants(raw_items: Optional[Sequence[str]]) -> Dict[str, str]:
 
 
 def canonical_run_name(model_name: str, seed: int, variants: Dict[str, str]) -> str:
-    """Tạo run_name chuẩn có gắn hậu tố variant nếu được cấu hình."""
     base = f"{model_name}_bce_dice_s{seed}_256"
     suffix = variants.get(model_name, "").strip().lstrip("_")
     return f"{base}_{suffix}" if suffix else base
 
 
 def mean_sample_std(values: Sequence[float]) -> Tuple[float, float]:
-    """Tính trung bình và độ lệch chuẩn mẫu (ddof=1)."""
     vals = [float(v) for v in values]
     n = len(vals)
     if n == 0:
@@ -117,7 +101,6 @@ def _find_per_image_csv(pred_dirs: Sequence[str], run_name: str, split: str) -> 
 
 
 def _read_per_image_file(path: Path) -> Dict[str, Dict[str, Any]]:
-    """Đọc và kiểm tra tính hợp lệ của một file per_image.csv."""
     records: Dict[str, Dict[str, Any]] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
@@ -208,7 +191,6 @@ def load_and_validate_predictions(
             "Nên bổ sung đủ 3 seed (42, 100, 2026) trước khi chốt báo cáo."
         )
 
-    # Kiểm tra khớp tập ID và size_category trên tất cả (model, matched_seed)
     ref_ids = None
     ref_cats: Optional[Dict[str, str]] = None
     for model in MODELS_ORDER:
@@ -293,7 +275,6 @@ def compute_stratified_table(
     matched_seeds: Sequence[int],
     data: Dict[str, Dict[int, Dict[str, Dict[str, Any]]]],
 ) -> pd.DataFrame:
-    """Tính bảng phân tầng theo kích thước polyp: trung bình từng seed -> mean ± std qua seed."""
     rows = []
     ref_recs = data[MODELS_ORDER[0]][matched_seeds[0]]
 
@@ -348,7 +329,6 @@ def compute_paired_comparison(
     matched_seeds: Sequence[int],
     data: Dict[str, Dict[int, Dict[str, Dict[str, Any]]]],
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Ghép cặp từng ảnh qua các seed và tổng hợp tỷ lệ thắng/thua/hòa."""
     ref_recs = data[MODELS_ORDER[0]][matched_seeds[0]]
     per_image_rows = []
 
@@ -463,7 +443,6 @@ def compute_efficiency_table(
     bench_precision: str,
     model_variants: Optional[Dict[str, str]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
-    """Tổng hợp bảng chi phí tính toán: tham số, latency, FPS, VRAM và thời gian huấn luyện."""
     variants = {**DEFAULT_MODEL_VARIANTS, **(model_variants or {})}
     merged_runs = _merge_results_csvs(results_csvs)
 
@@ -479,7 +458,6 @@ def compute_efficiency_table(
 
     rows = []
     for model in MODELS_ORDER:
-        # 1. Lấy benchmark suy luận đồng bộ phần cứng
         bench_row = None
         if not bench_df.empty and "model" in bench_df.columns:
             sub = bench_df[bench_df["model"] == model]
@@ -492,7 +470,6 @@ def compute_efficiency_table(
             elif not sub.empty:
                 bench_row = sub.iloc[0]
 
-        # 2. Lấy metadata huấn luyện qua matched_seeds
         train_times: List[float] = []
         epochs_list: List[float] = []
         best_epochs: List[float] = []
@@ -885,7 +862,6 @@ def generate_markdown_report(
         ]
     )
 
-    # Bảng 2 trình bày (pivot gọn theo nhóm kích thước)
     t2_rows = []
     for cat_key, cat_label in SIZE_CATEGORIES:
         sub = strat_df[strat_df["size_category"] == cat_key]
@@ -904,14 +880,12 @@ def generate_markdown_report(
             }
         )
     t2_display = pd.DataFrame(t2_rows)
-
-    # Tìm nhóm chênh lệch lớn nhất giữa B2 và ResNet34
+ 
     best_gain_row = max(
         t2_rows,
         key=lambda r: float(r["Δ (B2 − ResNet34)"].replace(" đ.p", "")),
     )
 
-    # Bảng 3 chi phí tính toán
     t3_rows = []
     for _, r in eff_df.iterrows():
         lat_str = (

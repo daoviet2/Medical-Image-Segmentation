@@ -1,4 +1,3 @@
-# Thí nghiệm Ablation Augmentation: SegFormer MiT-B2 không dùng Data Augmentation
 _base_: segformer_b2_bce_dice.yaml
 
 data:

@@ -1,8 +1,6 @@
 import os
 import sys
-
 sys.path.insert(0, os.path.abspath("."))
-
 import torch
 from transformers import SegformerConfig
 from src.models import build_model, count_parameters
@@ -10,24 +8,15 @@ from src.models.segformer import SegFormerSegmentation
 from src.losses.bce_dice import BCEDiceLoss
 
 def test_segformer():
-    print("=" * 60)
-    print("KIỂM TRA SEGFORMER WRAPPER")
-    print("=" * 60)
+    config = SegformerConfig(num_labels=1, depths=[2, 2, 2, 2],hidden_sizes=[32, 64, 160, 256],num_attention_heads=[1, 2, 5, 8],)
 
-    config = SegformerConfig(
-        num_labels=1,
-        depths=[2, 2, 2, 2],
-        hidden_sizes=[32, 64, 160, 256],
-        num_attention_heads=[1, 2, 5, 8],
-    )
-
-    print("[1/3] Khởi tạo SegFormer...")
+    print("Khởi tạo segformer.")
     model = SegFormerSegmentation(pretrained=False)
 
     n_params = count_parameters(model)
-    print(f"  -> SegFormer số tham số: {n_params:,}")
+    print(f"SegFormer số tham số: {n_params:,}")
 
-    print("[2/3] Kiểm tra forward pass với dummy batch...")
+    print("Kiểm tra forward pass với dummy batch")
     x = torch.randn(2, 3, 256, 256)
     y_gt = torch.randint(0, 2, (2, 1, 256, 256)).float()
 
@@ -39,13 +28,13 @@ def test_segformer():
     print(f"  -> Output shape: {list(logits.shape)}")
     assert logits.shape == (2, 1, 256, 256), f"Output shape sai: {logits.shape}"
 
-    print("[3/3] Kiểm tra tính loss với BCEDiceLoss...")
+    print("Kiểm tra tính loss với BCEDiceLoss...")
     criterion = BCEDiceLoss()
     loss = criterion(logits, y_gt)
     print(f"  -> Loss value: {loss.item():.4f}")
-    assert torch.isfinite(loss), "Loss bị NaN hoặc Inf!"
+    assert torch.isfinite(loss), "Loss bị NaN hoặc Inf"
 
-    print("\n[OK] SegFormer wrapper hoạt động chính xác và tương thích 100% với pipeline!")
+    print("\nSegFormer wrapper hoạt động chính xác và tương thích với pipeline!")
 
 if __name__ == "__main__":
     test_segformer()

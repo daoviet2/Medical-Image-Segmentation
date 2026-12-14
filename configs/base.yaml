@@ -1,9 +1,7 @@
-# Configuration 
 
 project_name: "phan_doan_anh_y_te"
 seed: 42
 
-# Dữ liệu & Tiền xử lý
 data:
   data_root: "./Kvasir-SEG"
   images_dir: "./Kvasir-SEG/images"

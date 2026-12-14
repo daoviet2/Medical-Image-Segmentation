@@ -1,4 +1,3 @@
-# Thí nghiệm Ablation Loss: SegFormer MiT-B0 với Focal Loss
 _base_: segformer_b0_bce_dice.yaml
 
 train:

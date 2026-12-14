@@ -1,19 +1,3 @@
-"""Script chuẩn bị file đánh giá Test Set (per-image CSV) và metadata W&B KHÔNG cần train lại.
-
-Chức năng:
-1. Kiểm tra đủ 9 run chính trên tập Test (hoặc Val):
-   - unet_scratch_bce_dice_s{42,100,2026}_256
-   - unet_resnet34_bce_dice_s{42,100,2026}_256_lr1e4 (bản chốt đã tune của TV1 - Việt)
-   - segformer_b2_bce_dice_s{42,100,2026}_256 (hoặc hậu tố tùy chỉnh qua --model-variants)
-2. Với mỗi run:
-   - Nếu `outputs/predictions/<run_name>_<split>_per_image.csv` đã tồn tại -> Bỏ qua (trừ khi truyền --force-eval).
-   - Nếu chưa có CSV: kiểm tra `outputs/checkpoints/<run_name>/best.pth`.
-   - Nếu chưa có checkpoint cục bộ: tự động tải từ Weights & Biases Artifacts (`<entity>/<project>/<run_name>_model:best` hoặc `:latest`).
-   - Gọi `scripts/evaluate.py --checkpoint ... --split <split>` để xuất `<run_name>_<split>_per_image.csv`.
-3. Truy xuất metadata các lần chạy (train_time_min, epochs_run, best_epoch, n_params, wandb_url, ...) từ W&B API
-   và lưu ra `outputs/report_tv2/wandb_runs_summary.csv` theo đúng chuẩn 20 cột của dự án.
-"""
-
 import argparse
 import csv
 import importlib.util
@@ -29,7 +13,6 @@ sys.path.insert(0, _ROOT_DIR)
 try:
     from src.utils.logger import RESULT_COLUMNS
 except ModuleNotFoundError:
-    # Tránh lỗi thiếu cv2 từ src/utils/__init__.py khi chạy --dry-run trên máy chưa cài đủ dependencies
     _logger_spec = importlib.util.spec_from_file_location(
         "_standalone_logger", os.path.join(_ROOT_DIR, "src", "utils", "logger.py")
     )
@@ -131,7 +114,6 @@ def _download_artifact_checkpoint(
 
 
 def _pick_best_wandb_run(runs: List[Any]) -> Optional[Any]:
-    """Chọn run tốt nhất nếu cùng run_name bị log lặp trên W&B (ưu tiên finished và nhiều epoch nhất)."""
     if not runs:
         return None
 
@@ -152,7 +134,6 @@ def export_wandb_metadata(
     target_run_names: List[str],
     out_csv: str,
 ) -> None:
-    """Trích xuất metadata huấn luyện từ W&B runs ra file CSV chuẩn 20 cột."""
     print(f"\nĐang truy vấn metadata W&B từ {entity}/{project}...")
     all_runs = list(api.runs(f"{entity}/{project}"))
     runs_by_name: Dict[str, List[Any]] = {}
@@ -379,7 +360,7 @@ def main() -> None:
             print(f"  - {rn} (cần {rn}_{args.split}_per_image.csv hoặc checkpoints/{rn}/best.pth)")
         sys.exit(2)
     else:
-        print("[OK] Tất cả các run yêu cầu đã sẵn sàng để chạy compare_cnn_vs_transformer.py!")
+        print("Tất cả các run yêu cầu đã sẵn sàng để chạy compare_cnn_vs_transformer.py!")
 
 
 if __name__ == "__main__":

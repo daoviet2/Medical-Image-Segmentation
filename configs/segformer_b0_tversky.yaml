@@ -1,4 +1,4 @@
-# Thí nghiệm Ablation Loss: SegFormer MiT-B0 với Tversky Loss
+
 _base_: segformer_b0_bce_dice.yaml
 
 train:

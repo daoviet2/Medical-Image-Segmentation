@@ -1,28 +1,21 @@
-"""Tạo sơ đồ kiến trúc SegFormer-B2 (MiT-B2 + All-MLP Decoder) chất lượng cao 300 DPI cho Slide 8.
-
-Script thuần Matplotlib (không import torch/transformers), hỗ trợ tiếng Việt có dấu đầy đủ.
-"""
-
 import argparse
 import os
 import sys
 import tempfile
+#tạo sơ đồ kiến trúc cho Segformer b2 thuần matplotlib
 
 if "MPLCONFIGDIR" not in os.environ:
     os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib")
 
 import matplotlib
-
 if (
     "ipykernel" not in sys.modules
     and "google.colab" not in sys.modules
     and "KAGGLE_KERNEL_RUN_TYPE" not in os.environ
 ):
     matplotlib.use("Agg")
-
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
-
 
 def _add_box(
     ax,
@@ -79,7 +72,6 @@ def _add_arrow(
 
 
 def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/segformer_b2_architecture.png") -> str:
-    """Vẽ và lưu sơ đồ kiến trúc SegFormer-B2 trong pipeline phân đoạn Kvasir-SEG."""
     plt.rcParams["font.family"] = "DejaVu Sans"
     plt.rcParams["axes.unicode_minus"] = False
 
@@ -89,8 +81,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 46)
     ax.axis("off")
-
-    # Tiêu đề chính
     ax.text(
         50,
         44.0,
@@ -111,7 +101,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         color="#475569",
     )
 
-    # 1. Input Card (x=1.8..13.8)
     _add_box(ax, 1.8, 17.5, 12.0, 15.0, facecolor="#F1F5F9", edgecolor="#64748B", lw=1.6, radius=0.9)
     ax.text(7.8, 29.8, "Ảnh đầu vào", ha="center", va="center", fontsize=10.5, fontweight="bold", color="#0F172A")
     ax.text(
@@ -125,10 +114,8 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         linespacing=1.35,
     )
 
-    # Mũi tên Input -> Encoder
-    _add_arrow(ax, 14.0, 25.0, 16.8, 25.0, color="#1E3A8A", lw=1.8)
 
-    # 2. Hierarchical Mix Transformer Encoder Container (x=17.0..51.5, y=10.5..39.0)
+    _add_arrow(ax, 14.0, 25.0, 16.8, 25.0, color="#1E3A8A", lw=1.8)
     _add_box(ax, 17.0, 10.5, 34.5, 28.5, facecolor="#EFF6FF", edgecolor="#2563EB", lw=1.8, radius=1.0)
     ax.text(
         34.25,
@@ -159,7 +146,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
             next_y = stages[idx + 1][2]
             _add_arrow(ax, stage_x + 4.8, s_y - 0.15, stage_x + 4.8, next_y + stage_h + 0.15, color="#1D4ED8", lw=1.3)
 
-    # Callout đặc điểm MiT ở đáy Encoder
     _add_box(ax, 18.2, 11.1, 32.1, 3.2, facecolor="#FFFFFF", edgecolor="#3B82F6", lw=1.1, radius=0.5, linestyle="--")
     ax.text(
         34.25,
@@ -173,7 +159,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         linespacing=1.3,
     )
 
-    # 3. Lightweight All-MLP Decoder Container (x=55.5..79.0, y=10.5..39.0)
     _add_box(ax, 55.5, 10.5, 23.5, 28.5, facecolor="#FFF7ED", edgecolor="#EA580C", lw=1.8, radius=1.0)
     ax.text(
         67.25,
@@ -197,12 +182,10 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
     for idx, ((_, _, s_y, _), m_lbl) in enumerate(zip(stages, mlp_labels)):
         _add_box(ax, mlp_x, s_y, mlp_w, stage_h, facecolor="#FFEDD5", edgecolor="#EA580C", lw=1.2, radius=0.5)
         ax.text(mlp_x + mlp_w / 2, s_y + stage_h / 2, m_lbl, ha="center", va="center", fontsize=7.6, color="#7C2D12", linespacing=1.25)
-        # Skip arrow từ Encoder Stage -> MLP box
         _add_arrow(ax, stage_x + stage_w + 0.15, s_y + stage_h / 2, mlp_x - 0.15, s_y + stage_h / 2, color="#EA580C", lw=1.5)
-        # Arrow từ MLP box -> Fuse box
         _add_arrow(ax, mlp_x + mlp_w + 0.15, s_y + stage_h / 2, 68.5, 25.0 + (1.5 - idx) * 1.4, color="#C2410C", lw=1.3)
 
-    # Fuse MLP & Classifier box
+  
     _add_box(ax, 68.7, 18.2, 9.2, 13.6, facecolor="#FED7AA", edgecolor="#C2410C", lw=1.4, radius=0.7)
     ax.text(
         73.3,
@@ -229,10 +212,7 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         linespacing=1.3,
     )
 
-    # Mũi tên Decoder -> Wrapper
     _add_arrow(ax, 79.2, 25.0, 81.8, 25.0, color="#0F766E", lw=1.8)
-
-    # 4. Wrapper & Output Card (x=82.0..98.2)
     _add_box(ax, 82.0, 14.0, 16.2, 22.0, facecolor="#ECFDF5", edgecolor="#059669", lw=1.8, radius=1.0)
     ax.text(
         90.1,
@@ -271,8 +251,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         color="#064E3B",
         linespacing=1.35,
     )
-
-    # 5. Config Strip ở phía dưới
     _add_box(ax, 1.8, 4.3, 96.4, 4.2, facecolor="#F8FAFC", edgecolor="#94A3B8", lw=1.2, radius=0.6)
     ax.text(
         50,
@@ -287,8 +265,6 @@ def generate_segformer_diagram(output_path: str = "outputs/report_tv2/figures/se
         color="#1E293B",
         linespacing=1.45,
     )
-
-    # 6. Citation footer
     ax.text(
         50,
         1.6,
