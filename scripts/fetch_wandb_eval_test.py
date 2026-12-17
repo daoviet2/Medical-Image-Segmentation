@@ -275,6 +275,17 @@ def main() -> None:
             "hoặc unet_resnet34= để quay về baseline)."
         ),
     )
+    parser.add_argument(
+        "--clinical-metrics",
+        action="store_true",
+        help="Chuyển tiếp cờ --clinical-metrics sang scripts/evaluate.py.",
+    )
+    parser.add_argument(
+        "--boundary-tol",
+        type=int,
+        default=2,
+        help="Ngưỡng dung sai pixel cho Boundary F1 (mặc định: 2).",
+    )
     args = parser.parse_args()
     variants = parse_model_variants(args.model_variants)
 
@@ -339,6 +350,9 @@ def main() -> None:
                 "--output-csv",
                 pred_csv,
             ]
+            if args.clinical_metrics:
+                cmd.append("--clinical-metrics")
+                cmd.extend(["--boundary-tol", str(args.boundary_tol)])
             print(f"[EVAL] Đang chạy: {' '.join(cmd)}")
             subprocess.run(cmd, check=True)
             ready_csvs.append(pred_csv)

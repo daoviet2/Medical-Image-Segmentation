@@ -1,5 +1,6 @@
 import argparse
 import csv
+import math
 import os
 import sys
 import time
@@ -23,6 +24,13 @@ PER_IMAGE_COLUMNS = [
     "size_category",
     "polyp_ratio",
     "num_polyps",
+]
+
+CLINICAL_COLUMNS = [
+    "precision",
+    "recall",
+    "hd95",
+    "boundary_f1",
 ]
 
 def parse_args():
@@ -63,6 +71,17 @@ def parse_args():
         type=str,
         default=None,
         help="Đường dẫn file lưu điểm từng ảnh. Nếu không truyền sẽ tự tạo trong outputs/predictions/.",
+    )
+    parser.add_argument(
+        "--clinical-metrics",
+        action="store_true",
+        help="Tính thêm 4 metric lâm sàng: precision, recall, hd95 (px) và boundary_f1.",
+    )
+    parser.add_argument(
+        "--boundary-tol",
+        type=int,
+        default=2,
+        help="Ngưỡng dung sai pixel cho Boundary F1 (mặc định: 2).",
     )
     return parser.parse_args()
 
@@ -117,6 +136,8 @@ def main():
         criterion=None,
         device=device,
         threshold=args.threshold,
+        compute_clinical=args.clinical_metrics,
+        boundary_tol=args.boundary_tol,
     )
     total_eval_time = time.time() - t_start
     ms_per_image = round((total_eval_time / len(loader.dataset)) * 1000.0, 2)
@@ -134,10 +155,10 @@ def main():
 
     rows = []
     group_data: Dict[str, Dict[str, List[float]]] = {
-        "small": {"dice": [], "iou": []},
-        "medium": {"dice": [], "iou": []},
-        "large": {"dice": [], "iou": []},
-        "unknown": {"dice": [], "iou": []},
+        "small": {"dice": [], "iou": [], "precision": [], "recall": [], "hd95": [], "boundary_f1": []},
+        "medium": {"dice": [], "iou": [], "precision": [], "recall": [], "hd95": [], "boundary_f1": []},
+        "large": {"dice": [], "iou": [], "precision": [], "recall": [], "hd95": [], "boundary_f1": []},
+        "unknown": {"dice": [], "iou": [], "precision": [], "recall": [], "hd95": [], "boundary_f1": []},
     }
     for record in eval_res["records"]:
         stem = record["id"]
@@ -149,7 +170,7 @@ def main():
         polyp_ratio = float(meta.get("polyp_ratio", 0.0)) if meta.get("polyp_ratio") else 0.0
         num_polyps = int(meta.get("num_polyps", 1)) if meta.get("num_polyps") else 1
 
-        rows.append({
+        row_dict: Dict[str, Any] = {
             "run_name": run_name,
             "id": stem,
             "dice": round(dice, 4),
@@ -157,18 +178,30 @@ def main():
             "size_category": size_cat,
             "polyp_ratio": round(polyp_ratio, 6),
             "num_polyps": num_polyps,
-        })
+        }
+        target_group = group_data[size_cat] if size_cat in group_data else group_data["unknown"]
+        target_group["dice"].append(dice)
+        target_group["iou"].append(iou)
 
-        if size_cat in group_data:
-            group_data[size_cat]["dice"].append(dice)
-            group_data[size_cat]["iou"].append(iou)
-        else:
-            group_data["unknown"]["dice"].append(dice)
-            group_data["unknown"]["iou"].append(iou)
+        if args.clinical_metrics:
+            prec = float(record["precision"])
+            rec = float(record["recall"])
+            hd95 = float(record["hd95"])
+            bf1 = float(record["boundary_f1"])
+            row_dict["precision"] = round(prec, 4)
+            row_dict["recall"] = round(rec, 4)
+            row_dict["hd95"] = "" if math.isnan(hd95) else round(hd95, 4)
+            row_dict["boundary_f1"] = round(bf1, 4)
+            target_group["precision"].append(prec)
+            target_group["recall"].append(rec)
+            target_group["hd95"].append(hd95)
+            target_group["boundary_f1"].append(bf1)
 
+        rows.append(row_dict)
 
+    fieldnames = PER_IMAGE_COLUMNS + (CLINICAL_COLUMNS if args.clinical_metrics else [])
     with open(output_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=PER_IMAGE_COLUMNS)
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
 
@@ -202,6 +235,33 @@ def main():
     )
     print("-" * 75)
     print(f"Thời gian suy luận trung bình: {ms_per_image:.2f} ms/ảnh | Tổng thời gian: {total_eval_time:.2f}s")
+
+    if args.clinical_metrics:
+        print("\n" + "-" * 92)
+        print(f"BẢNG METRIC LÂM SÀNG (boundary_tol={args.boundary_tol} px):")
+        print("-" * 92)
+        print(f"{'Phân nhóm Polyp':<20} | {'Precision':<10} | {'Recall':<10} | {'BF1':<10} | {'HD95 (px)':<14} | {'Empty'}")
+        print("-" * 92)
+        for cat_key, cat_name in display_groups:
+            gd = group_data[cat_key]
+            if not gd["precision"]:
+                continue
+            p_m = float(np.mean(gd["precision"]))
+            r_m = float(np.mean(gd["recall"]))
+            b_m = float(np.mean(gd["boundary_f1"]))
+            h_valid = [v for v in gd["hd95"] if not math.isnan(v)]
+            n_emp = sum(1 for v in gd["hd95"] if math.isnan(v))
+            h_str = f"{np.mean(h_valid):.2f}" if h_valid else "NaN"
+            print(f"{cat_name:<20} | {p_m:<10.4f} | {r_m:<10.4f} | {b_m:<10.4f} | {h_str:<14} | {n_emp}")
+        print("-" * 92)
+        h_all = eval_res.get("hd95_mean", float("nan"))
+        h_all_str = f"{h_all:.2f}" if not math.isnan(h_all) else "NaN"
+        print(
+            f"{'TOÀN BỘ (Overall)':<20} | {eval_res.get('precision_mean', 0.0):<10.4f} | "
+            f"{eval_res.get('recall_mean', 0.0):<10.4f} | {eval_res.get('boundary_f1_mean', 0.0):<10.4f} | "
+            f"{h_all_str:<14} | {eval_res.get('n_empty_pred', 0)}"
+        )
+
     print("=" * 75)
 
 if __name__ == "__main__":

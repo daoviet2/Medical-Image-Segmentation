@@ -118,6 +118,11 @@ def main():
         action="store_true",
         help="Bao gồm thêm SegFormer-B0 ngoài 3 mô hình chính",
     )
+    parser.add_argument(
+        "--include-refined",
+        action="store_true",
+        help="Bao gồm thêm biến thể SegFormer-B2-HR-Edge",
+    )
     args = parser.parse_args()
 
     seed_everything(42)
@@ -173,6 +178,22 @@ def main():
                 "architecture": "Transformer (Pretrained)",
                 "cfg": {"model": {"name": "segformer_b0", "encoder_pretrained": False, "pretrained_name": "nvidia/mit-b0"}},
             },
+        )
+
+    if args.include_refined:
+        models_to_test.append(
+            {
+                "name": "segformer_b2_hr_edge",
+                "display_name": "SegFormer-B2-HR-Edge",
+                "architecture": "Transformer + HR-Edge (Pretrained)",
+                "cfg": {
+                    "model": {
+                        "name": "segformer_b2_hr_edge",
+                        "encoder_pretrained": False,
+                        "pretrained_name": "nvidia/mit-b2",
+                    }
+                },
+            }
         )
 
     results = []

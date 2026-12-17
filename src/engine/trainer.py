@@ -152,6 +152,23 @@ class Trainer:
             with torch.amp.autocast(device_type=self.device.type, enabled=self.use_amp):
                 logits = self.model(images)
                 loss = self.criterion(logits, masks)
+                aux_w = float(getattr(self.model, "aux_edge_weight", 0.0))
+                aux_edge = getattr(self.model, "last_aux_edge_logits", None)
+                if aux_w > 0.0 and aux_edge is not None:
+                    m_f = masks.float()
+                    if m_f.ndim == 3:
+                        m_f = m_f.unsqueeze(1)
+                    edge_gt = (
+                        torch.nn.functional.max_pool2d(m_f, kernel_size=3, stride=1, padding=1)
+                        + torch.nn.functional.max_pool2d(-m_f, kernel_size=3, stride=1, padding=1)
+                    ).clamp(0.0, 1.0)
+                    edge_pred = torch.nn.functional.interpolate(
+                        aux_edge.float(),
+                        size=edge_gt.shape[2:],
+                        mode="bilinear",
+                        align_corners=False,
+                    )
+                    loss = loss + aux_w * torch.nn.functional.binary_cross_entropy_with_logits(edge_pred, edge_gt)
 
             self.scaler.scale(loss).backward()
 

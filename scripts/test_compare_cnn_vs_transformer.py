@@ -18,7 +18,7 @@ def _mean_std(vals):
     return m, math.sqrt(v)
 
 
-def _create_synthetic_dataset(root: Path, model_variants=None):
+def _create_synthetic_dataset(root: Path, model_variants=None, include_clinical: bool = False):
     """Tạo bộ dữ liệu giả lập 100 ảnh (20 small, 53 medium, 27 large) × 3 seeds × 3 models."""
     variants = {**DEFAULT_MODEL_VARIANTS, **(model_variants or {})}
     pred_dir = root / "predictions"
@@ -37,6 +37,10 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
     expected_seed_overall = {m: [] for m in base_dice}
     expected_seed_cat = {m: {c: [] for c in ("small", "medium", "large")} for m in base_dice}
 
+    fieldnames = ["run_name", "id", "dice", "iou", "size_category", "polyp_ratio", "num_polyps"]
+    if include_clinical:
+        fieldnames.extend(["precision", "recall", "hd95", "boundary_f1"])
+
     for model, cat_map in base_dice.items():
         for seed in seeds:
             run_name = canonical_run_name(model, seed, variants)
@@ -45,10 +49,7 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
             dices_by_cat = {"small": [], "medium": [], "large": []}
 
             with csv_path.open("w", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(
-                    f,
-                    fieldnames=["run_name", "id", "dice", "iou", "size_category", "polyp_ratio", "num_polyps"],
-                )
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
                 writer.writeheader()
                 for idx, cat in enumerate(categories):
                     img_id = f"img_{idx:03d}"
@@ -59,17 +60,23 @@ def _create_synthetic_dataset(root: Path, model_variants=None):
                     iou = round(dice * 0.9, 4)
                     dices_all.append(dice)
                     dices_by_cat[cat].append(dice)
-                    writer.writerow(
-                        {
-                            "run_name": run_name,
-                            "id": img_id,
-                            "dice": dice,
-                            "iou": iou,
-                            "size_category": cat,
-                            "polyp_ratio": 0.03 if cat == "small" else (0.12 if cat == "medium" else 0.30),
-                            "num_polyps": 1,
-                        }
-                    )
+                    row_out = {
+                        "run_name": run_name,
+                        "id": img_id,
+                        "dice": dice,
+                        "iou": iou,
+                        "size_category": cat,
+                        "polyp_ratio": 0.03 if cat == "small" else (0.12 if cat == "medium" else 0.30),
+                        "num_polyps": 1,
+                    }
+                    if include_clinical:
+                        row_out.update({
+                            "precision": round(min(1.0, dice + 0.02), 4),
+                            "recall": round(max(0.0, dice - 0.01), 4),
+                            "hd95": "" if (model == "unet_scratch" and idx == 0) else round(12.0 - dice * 6.0, 4),
+                            "boundary_f1": round(max(0.0, dice - 0.03), 4),
+                        })
+                    writer.writerow(row_out)
 
             expected_seed_overall[model].append(sum(dices_all) / len(dices_all))
             for cat in ("small", "medium", "large"):
@@ -279,3 +286,30 @@ def test_segformer_lr1e4_variant_and_missing_variant_hint(tmp_path: Path):
             benchmark_csv=str(bench_u),
             output_dir=str(dir_untuned / "report_tv2"),
         )
+
+
+def test_clinical_metrics_and_wilcoxon(tmp_path: Path):
+    pred_dir, results_csv, bench_csv, _, _ = _create_synthetic_dataset(tmp_path, include_clinical=True)
+    out_dir = tmp_path / "report_tv2_clin"
+
+    artifacts = run_comparison(
+        split="test",
+        seeds=[42, 100, 2026],
+        pred_dirs=[str(pred_dir)],
+        results_csvs=[str(results_csv)],
+        benchmark_csv=str(bench_csv),
+        output_dir=str(out_dir),
+    )
+    assert Path(artifacts["clinical_summary_csv"]).is_file()
+    assert Path(artifacts["clinical_wilcoxon_csv"]).is_file()
+    assert Path(artifacts["dice_vs_hd95_fig"]).is_file()
+    assert Path(artifacts["precision_recall_fig"]).is_file()
+
+    clin_df = pd.read_csv(artifacts["clinical_summary_csv"])
+    scr_small = clin_df[(clin_df["model"] == "unet_scratch") & (clin_df["size_category"] == "small")].iloc[0]
+    assert int(scr_small["n_empty_pred_total"]) == 3
+
+    wil_df = pd.read_csv(artifacts["clinical_wilcoxon_csv"])
+    assert set(["dice", "precision", "recall", "boundary_f1", "hd95"]).issubset(set(wil_df["metric"]))
+    md_text = Path(artifacts["report_md"]).read_text(encoding="utf-8")
+    assert "Đánh giá lâm sàng" in md_text

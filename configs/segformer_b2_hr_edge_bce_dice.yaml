@@ -1,0 +1,7 @@
+_base_: segformer_b2_bce_dice.yaml
+
+model:
+  name: "segformer_b2_hr_edge"
+  encoder_pretrained: true
+  pretrained_name: "nvidia/mit-b2"
+  aux_edge_weight: 0.3

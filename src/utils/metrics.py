@@ -49,6 +49,92 @@ def dice_iou_per_sample(
 
     return dice, iou
 
+
+def _extract_boundary(mask_bool: np.ndarray) -> np.ndarray:
+    from scipy.ndimage import binary_erosion
+
+    if not np.any(mask_bool):
+        return mask_bool
+    structure = np.ones((3, 3), dtype=bool)
+    eroded = binary_erosion(mask_bool, structure=structure, border_value=0)
+    return np.logical_xor(mask_bool, eroded)
+
+
+def clinical_metrics_per_sample(
+    logits: torch.Tensor,
+    targets: torch.Tensor,
+    threshold: float = 0.5,
+    boundary_tol: int = 2,
+) -> List[Dict[str, float]]:
+    from scipy.ndimage import distance_transform_edt
+
+    if logits.ndim == 4:
+        logits = logits.squeeze(1)
+    if targets.ndim == 4:
+        targets = targets.squeeze(1)
+
+    assert logits.shape == targets.shape, f"Lệch shape giữa logits {logits.shape} và targets {targets.shape}"
+
+    probs = torch.sigmoid(logits.float())
+    preds_np = (probs >= threshold).detach().cpu().numpy().astype(bool)
+    gts_np = (targets.float() > 0.5).detach().cpu().numpy().astype(bool)
+
+    results: List[Dict[str, float]] = []
+    for i in range(preds_np.shape[0]):
+        pred = preds_np[i]
+        gt = gts_np[i]
+
+        pred_any = bool(np.any(pred))
+        gt_any = bool(np.any(gt))
+
+        if not pred_any and not gt_any:
+            results.append({
+                "precision": 1.0,
+                "recall": 1.0,
+                "hd95": 0.0,
+                "boundary_f1": 1.0,
+            })
+            continue
+
+        if not pred_any or not gt_any:
+            results.append({
+                "precision": 0.0,
+                "recall": 0.0,
+                "hd95": float("nan"),
+                "boundary_f1": 0.0,
+            })
+            continue
+
+        tp = float(np.count_nonzero(np.logical_and(pred, gt)))
+        pred_sum = float(np.count_nonzero(pred))
+        gt_sum = float(np.count_nonzero(gt))
+
+        precision = tp / pred_sum if pred_sum > 0 else 0.0
+        recall = tp / gt_sum if gt_sum > 0 else 0.0
+
+        pred_edge = _extract_boundary(pred)
+        gt_edge = _extract_boundary(gt)
+
+        dt_gt = distance_transform_edt(~gt_edge)
+        dt_pred = distance_transform_edt(~pred_edge)
+
+        d_p2g = dt_gt[pred_edge]
+        d_g2p = dt_pred[gt_edge]
+
+        b_prec = float(np.mean(d_p2g <= boundary_tol)) if d_p2g.size > 0 else 0.0
+        b_rec = float(np.mean(d_g2p <= boundary_tol)) if d_g2p.size > 0 else 0.0
+        boundary_f1 = (2.0 * b_prec * b_rec / (b_prec + b_rec)) if (b_prec + b_rec) > 0.0 else 0.0
+        hd95 = float(np.percentile(np.concatenate([d_p2g, d_g2p]), 95))
+
+        results.append({
+            "precision": precision,
+            "recall": recall,
+            "hd95": hd95,
+            "boundary_f1": boundary_f1,
+        })
+
+    return results
+
 class MetricTracker:
 
     def __init__(self):

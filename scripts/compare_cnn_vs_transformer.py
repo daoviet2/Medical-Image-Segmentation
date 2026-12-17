@@ -100,13 +100,19 @@ def _find_per_image_csv(pred_dirs: Sequence[str], run_name: str, split: str) -> 
     return None
 
 
+CLINICAL_COLS = ("precision", "recall", "hd95", "boundary_f1")
+
+
 def _read_per_image_file(path: Path) -> Dict[str, Dict[str, Any]]:
     records: Dict[str, Dict[str, Any]] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
+        field_set = set(reader.fieldnames or [])
         required = {"id", "dice", "iou", "size_category"}
-        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+        if not reader.fieldnames or not required.issubset(field_set):
             raise ValueError(f"File {path} thiếu cột bắt buộc {sorted(required)}")
+
+        has_clinical = set(CLINICAL_COLS).issubset(field_set)
 
         for row in reader:
             img_id = (row.get("id") or "").strip()
@@ -126,13 +132,20 @@ def _read_per_image_file(path: Path) -> Dict[str, Dict[str, Any]]:
             if cat not in {"small", "medium", "large"}:
                 raise ValueError(f"size_category không hợp lệ ('{cat}') cho {img_id} trong {path}")
 
-            records[img_id] = {
+            rec: Dict[str, Any] = {
                 "dice": dice,
                 "iou": iou,
                 "size_category": cat,
                 "polyp_ratio": float(row.get("polyp_ratio") or 0.0),
                 "num_polyps": int(float(row.get("num_polyps") or 1)),
             }
+            if has_clinical:
+                rec["precision"] = float(row["precision"])
+                rec["recall"] = float(row["recall"])
+                raw_hd = (row.get("hd95") or "").strip()
+                rec["hd95"] = float("nan") if (not raw_hd or raw_hd.lower() == "nan") else float(raw_hd)
+                rec["boundary_f1"] = float(row["boundary_f1"])
+            records[img_id] = rec
 
     if not records:
         raise ValueError(f"File rỗng không có bản ghi nào: {path}")
@@ -406,6 +419,136 @@ def compute_paired_comparison(
             )
 
     return df_paired, pd.DataFrame(summary_rows)
+
+
+def has_clinical_metrics(
+    matched_seeds: Sequence[int],
+    data: Dict[str, Dict[int, Dict[str, Dict[str, Any]]]],
+) -> bool:
+    for model in MODELS_ORDER:
+        for seed in matched_seeds:
+            recs = data[model][seed]
+            first = next(iter(recs.values()))
+            if "precision" not in first:
+                return False
+    return True
+
+
+def compute_clinical_tables(
+    matched_seeds: Sequence[int],
+    data: Dict[str, Dict[int, Dict[str, Dict[str, Any]]]],
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    from scipy.stats import wilcoxon
+
+    ref_recs = data[MODELS_ORDER[0]][matched_seeds[0]]
+    groups = [("all", "Toàn bộ")] + SIZE_CATEGORIES
+    summary_rows: List[Dict[str, Any]] = []
+
+    for cat_key, cat_label in groups:
+        cat_ids = (
+            sorted(ref_recs.keys())
+            if cat_key == "all"
+            else [img_id for img_id, r in ref_recs.items() if r["size_category"] == cat_key]
+        )
+        if not cat_ids:
+            continue
+
+        for model in MODELS_ORDER:
+            seed_precs, seed_recs, seed_bf1s, seed_hds = [], [], [], []
+            n_empty_total = 0
+            for seed in matched_seeds:
+                recs = data[model][seed]
+                seed_precs.append(float(np.mean([recs[i]["precision"] for i in cat_ids])))
+                seed_recs.append(float(np.mean([recs[i]["recall"] for i in cat_ids])))
+                seed_bf1s.append(float(np.mean([recs[i]["boundary_f1"] for i in cat_ids])))
+                hd_vals = [recs[i]["hd95"] for i in cat_ids if not math.isnan(recs[i]["hd95"])]
+                n_empty_total += sum(1 for i in cat_ids if math.isnan(recs[i]["hd95"]))
+                if hd_vals:
+                    seed_hds.append(float(np.mean(hd_vals)))
+
+            pm, ps = mean_sample_std(seed_precs)
+            rm, rs = mean_sample_std(seed_recs)
+            bm, bs = mean_sample_std(seed_bf1s)
+            hm, hs = mean_sample_std(seed_hds) if seed_hds else (float("nan"), float("nan"))
+
+            summary_rows.append({
+                "size_category": cat_key,
+                "size_label": cat_label,
+                "n_images": len(cat_ids),
+                "model": model,
+                "display_name": MODEL_META[model]["display"],
+                "n_seeds": len(matched_seeds),
+                "precision_mean": round(pm, 4),
+                "precision_std": round(ps, 4),
+                "precision_fmt": f"{pm:.4f} ± {ps:.4f}",
+                "recall_mean": round(rm, 4),
+                "recall_std": round(rs, 4),
+                "recall_fmt": f"{rm:.4f} ± {rs:.4f}",
+                "boundary_f1_mean": round(bm, 4),
+                "boundary_f1_std": round(bs, 4),
+                "boundary_f1_fmt": f"{bm:.4f} ± {bs:.4f}",
+                "hd95_mean": round(hm, 2) if not math.isnan(hm) else float("nan"),
+                "hd95_std": round(hs, 2) if not math.isnan(hs) else float("nan"),
+                "hd95_fmt": f"{hm:.2f} ± {hs:.2f}" if not math.isnan(hm) else "NaN",
+                "n_empty_pred_total": n_empty_total,
+            })
+
+    paired_rows: List[Dict[str, Any]] = []
+    for img_id in sorted(ref_recs.keys()):
+        cat = ref_recs[img_id]["size_category"]
+        row_p: Dict[str, Any] = {"id": img_id, "size_category": cat}
+        for model in MODELS_ORDER:
+            row_p[f"{model}_dice"] = float(np.mean([data[model][s][img_id]["dice"] for s in matched_seeds]))
+            row_p[f"{model}_precision"] = float(np.mean([data[model][s][img_id]["precision"] for s in matched_seeds]))
+            row_p[f"{model}_recall"] = float(np.mean([data[model][s][img_id]["recall"] for s in matched_seeds]))
+            row_p[f"{model}_boundary_f1"] = float(np.mean([data[model][s][img_id]["boundary_f1"] for s in matched_seeds]))
+            hds = [data[model][s][img_id]["hd95"] for s in matched_seeds if not math.isnan(data[model][s][img_id]["hd95"])]
+            row_p[f"{model}_hd95"] = float(np.mean(hds)) if hds else float("nan")
+
+        row_p["delta_dice_b2_vs_resnet34"] = row_p["segformer_b2_dice"] - row_p["unet_resnet34_dice"]
+        row_p["delta_hd95_b2_vs_resnet34"] = (
+            row_p["segformer_b2_hd95"] - row_p["unet_resnet34_hd95"]
+            if (not math.isnan(row_p["segformer_b2_hd95"]) and not math.isnan(row_p["unet_resnet34_hd95"]))
+            else float("nan")
+        )
+        paired_rows.append(row_p)
+
+    paired_df = pd.DataFrame(paired_rows)
+
+    wilcoxon_rows: List[Dict[str, Any]] = []
+    for cat_key, cat_label in groups:
+        sub = paired_df if cat_key == "all" else paired_df[paired_df["size_category"] == cat_key]
+        if sub.empty:
+            continue
+        for metric in ("dice", "precision", "recall", "boundary_f1", "hd95"):
+            a = sub[f"segformer_b2_{metric}"].to_numpy(dtype=float)
+            b = sub[f"unet_resnet34_{metric}"].to_numpy(dtype=float)
+            valid_mask = np.isfinite(a) & np.isfinite(b)
+            a_v, b_v = a[valid_mask], b[valid_mask]
+            n_valid = int(valid_mask.sum())
+            diff = a_v - b_v
+            if n_valid >= 2 and np.any(np.abs(diff) > 1e-12):
+                try:
+                    stat, pval = wilcoxon(a_v, b_v)
+                    stat_f, pval_f = float(stat), float(pval)
+                except ValueError:
+                    stat_f, pval_f = float("nan"), 1.0
+            else:
+                stat_f, pval_f = 0.0, 1.0
+            wilcoxon_rows.append({
+                "size_category": cat_key,
+                "size_label": cat_label,
+                "metric": metric,
+                "n_pairs": n_valid,
+                "segformer_b2_mean": round(float(np.mean(a_v)), 4) if n_valid else float("nan"),
+                "unet_resnet34_mean": round(float(np.mean(b_v)), 4) if n_valid else float("nan"),
+                "mean_diff_b2_minus_res34": round(float(np.mean(diff)), 4) if n_valid else float("nan"),
+                "wilcoxon_stat": round(stat_f, 2) if not math.isnan(stat_f) else float("nan"),
+                "p_value": round(pval_f, 6),
+                "significant_0_05": bool(pval_f < 0.05),
+            })
+
+    return pd.DataFrame(summary_rows), pd.DataFrame(wilcoxon_rows), paired_df
 
 
 def _merge_results_csvs(paths: Sequence[str]) -> Dict[Tuple[str, str], Dict[str, str]]:
@@ -809,6 +952,124 @@ def plot_tradeoff_scatter(
     return True
 
 
+def plot_dice_vs_hd95_delta(
+    clinical_paired_df: pd.DataFrame,
+    split: str,
+    n_seeds: int,
+    out_path: Path,
+) -> bool:
+    valid = clinical_paired_df[np.isfinite(clinical_paired_df["delta_hd95_b2_vs_resnet34"])].copy()
+    if valid.empty:
+        return False
+
+    fig, ax = plt.subplots(figsize=(8.8, 6.2))
+    cat_colors = {"small": "#DC2626", "medium": "#2563EB", "large": "#059669"}
+    cat_labels = {"small": "Small (<5%)", "medium": "Medium (5–20%)", "large": "Large (≥20%)"}
+
+    for cat in ("small", "medium", "large"):
+        sub = valid[valid["size_category"] == cat]
+        if sub.empty:
+            continue
+        ax.scatter(
+            sub["delta_dice_b2_vs_resnet34"],
+            sub["delta_hd95_b2_vs_resnet34"],
+            c=cat_colors[cat],
+            label=f"{cat_labels[cat]} (n={len(sub)})",
+            alpha=0.8,
+            s=46,
+            edgecolors="#FFFFFF",
+            linewidth=0.6,
+            zorder=3,
+        )
+
+    ax.axvline(0.0, color="#334155", linestyle="--", linewidth=1.1, zorder=2)
+    ax.axhline(0.0, color="#334155", linestyle="--", linewidth=1.1, zorder=2)
+
+    x_min, x_max = ax.get_xlim()
+    y_min, y_max = ax.get_ylim()
+    if x_max > 0 and y_max > 0:
+        ax.axvspan(0.0, x_max, ymin=(0.0 - y_min) / max(1e-9, y_max - y_min), ymax=1.0, color="#FEF3C7", alpha=0.55, zorder=0)
+        q_cnt = int(((valid["delta_dice_b2_vs_resnet34"] > 0) & (valid["delta_hd95_b2_vs_resnet34"] > 0)).sum())
+        ax.text(
+            0.98, 0.96,
+            f"Dice cao hơn nhưng HD95 kém hơn: {q_cnt}/{len(valid)} ảnh",
+            transform=ax.transAxes,
+            ha="right", va="top",
+            fontsize=8.8, fontweight="bold", color="#92400E",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="#FFFBEB", edgecolor="#F59E0B", alpha=0.9),
+        )
+
+    ax.set_xlabel("Δ Dice (SegFormer-B2 − U-Net ResNet34) [> 0: B2 tốt hơn]", fontsize=10, fontweight="bold")
+    ax.set_ylabel("Δ HD95 px (SegFormer-B2 − U-Net ResNet34) [< 0: B2 biên tốt hơn]", fontsize=10, fontweight="bold")
+    ax.set_title(
+        f"Phân tích Đánh đổi Vùng vs Đường biên ({split.upper()}, trung bình {n_seeds} seeds)",
+        fontsize=11.5, fontweight="bold", pad=12,
+    )
+    ax.grid(True, linestyle="--", alpha=0.35, zorder=1)
+    ax.legend(loc="lower left", fontsize=9, frameon=True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return True
+
+
+def plot_precision_recall_by_size(
+    clinical_summary_df: pd.DataFrame,
+    split: str,
+    n_seeds: int,
+    out_path: Path,
+) -> None:
+    cats = ["all", "small", "medium", "large"]
+    cat_titles = ["Toàn bộ", "Small (<5%)", "Medium (5–20%)", "Large (≥20%)"]
+    x = np.arange(len(cats))
+    width = 0.25
+
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.2), sharey=True)
+    for ax, metric, title in zip(axes, ("precision", "recall"), ("Precision (Ít báo nhầm nền/nếp gấp)", "Recall (Ít bỏ sót polyp)")):
+        for idx, model in enumerate(MODELS_ORDER):
+            means, stds = [], []
+            for cat in cats:
+                sub = clinical_summary_df[(clinical_summary_df["size_category"] == cat) & (clinical_summary_df["model"] == model)]
+                means.append(float(sub[f"{metric}_mean"].iloc[0]) if not sub.empty else 0.0)
+                stds.append(float(sub[f"{metric}_std"].iloc[0]) if not sub.empty else 0.0)
+            offset = (idx - 1) * width
+            bars = ax.bar(
+                x + offset,
+                means,
+                width=width,
+                yerr=stds,
+                capsize=3,
+                label=MODEL_META[model]["display"],
+                color=MODEL_META[model]["color"],
+                edgecolor="#1E293B",
+                linewidth=0.6,
+                zorder=3,
+            )
+            for bar, m in zip(bars, means):
+                ax.text(bar.get_x() + bar.get_width() / 2.0, bar.get_height() + 0.015, f"{m:.3f}", ha="center", va="bottom", fontsize=7.5)
+
+        ax.set_xticks(x)
+        ax.set_xticklabels(cat_titles, fontsize=9.2)
+        ax.set_ylim(0.0, 1.08)
+        ax.set_title(title, fontsize=10.5, fontweight="bold")
+        ax.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+    axes[0].set_ylabel("Điểm trung bình", fontsize=10, fontweight="bold")
+    axes[1].legend(loc="lower right", fontsize=8.8, frameon=True)
+    fig.suptitle(f"So sánh Precision vs Recall theo kích thước polyp ({split.upper()}, {n_seeds} seeds)", fontsize=12, fontweight="bold")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
 def _df_to_markdown_table(df: pd.DataFrame) -> str:
     cols = list(df.columns)
     lines = [
@@ -831,6 +1092,8 @@ def generate_markdown_report(
     bench_meta: Dict[str, Any],
     out_path: Path,
     model_variants: Optional[Dict[str, str]] = None,
+    clinical_summary_df: Optional[pd.DataFrame] = None,
+    clinical_wilcoxon_df: Optional[pd.DataFrame] = None,
 ) -> None:
     """Tạo file Markdown hoàn chỉnh để dán trực tiếp vào Mục II.2 của Google Doc."""
     variants = {**DEFAULT_MODEL_VARIANTS, **(model_variants or {})}
@@ -976,6 +1239,51 @@ def generate_markdown_report(
         "",
     ]
 
+    if clinical_summary_df is not None and not clinical_summary_df.empty:
+        c_disp = clinical_summary_df[
+            ["size_label", "n_images", "display_name", "precision_fmt", "recall_fmt", "boundary_f1_fmt", "hd95_fmt", "n_empty_pred_total"]
+        ].rename(
+            columns={
+                "size_label": "Nhóm",
+                "n_images": "Số ảnh",
+                "display_name": "Mô hình",
+                "precision_fmt": "Precision",
+                "recall_fmt": "Recall",
+                "boundary_f1_fmt": "Boundary F1",
+                "hd95_fmt": "HD95 (px)",
+                "n_empty_pred_total": "Empty Pred",
+            }
+        )
+        lines.extend([
+            "### 2.6. Đánh giá lâm sàng (Precision, Recall, HD95, Boundary F1) và kiểm định Wilcoxon",
+            "",
+            _df_to_markdown_table(c_disp),
+            "",
+        ])
+        if clinical_wilcoxon_df is not None and not clinical_wilcoxon_df.empty:
+            w_all = clinical_wilcoxon_df[clinical_wilcoxon_df["size_category"].isin(["all", "small"])][
+                ["size_label", "metric", "n_pairs", "segformer_b2_mean", "unet_resnet34_mean", "mean_diff_b2_minus_res34", "p_value", "significant_0_05"]
+            ].rename(
+                columns={
+                    "size_label": "Nhóm",
+                    "metric": "Metric",
+                    "n_pairs": "N",
+                    "segformer_b2_mean": "SegFormer-B2",
+                    "unet_resnet34_mean": "ResNet34",
+                    "mean_diff_b2_minus_res34": "Δ (B2−Res34)",
+                    "p_value": "Wilcoxon p",
+                    "significant_0_05": "p < 0.05",
+                }
+            )
+            lines.extend([
+                "**Kiểm định ghép cặp Wilcoxon signed-rank (`SegFormer-B2` vs `U-Net ResNet34`, nhóm Toàn bộ & Small):**",
+                "",
+                _df_to_markdown_table(w_all),
+                "",
+                f"*Biểu đồ kèm theo:* `outputs/report_tv2/figures/fig_dice_vs_hd95_delta_{split}.png` và `outputs/report_tv2/figures/fig_precision_recall_by_size_{split}.png`.",
+                "",
+            ])
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -1047,18 +1355,34 @@ def run_comparison(
     eff_df.to_csv(eff_csv, index=False, encoding="utf-8")
 
     # 2. Lưu Excel
+    clin_enabled = has_clinical_metrics(matched_seeds, data)
+    clin_sum_df: Optional[pd.DataFrame] = None
+    clin_wil_df: Optional[pd.DataFrame] = None
+    clin_paired_df: Optional[pd.DataFrame] = None
+    clin_sum_csv: Optional[Path] = None
+    clin_wil_csv: Optional[Path] = None
+    hd95_fig: Optional[Path] = None
+    pr_fig: Optional[Path] = None
+
+    sheets: Dict[str, pd.DataFrame] = {
+        "Overall": overall_df,
+        "Stratified": strat_df,
+        "Efficiency": eff_df,
+        "Paired_Summary": paired_summary_df,
+        "Paired_Per_Image": paired_df,
+        "Benchmark_All": bench_all_df,
+    }
+    if clin_enabled:
+        clin_sum_df, clin_wil_df, clin_paired_df = compute_clinical_tables(matched_seeds, data)
+        clin_sum_csv = out_root / f"clinical_metrics_summary_{split}.csv"
+        clin_wil_csv = out_root / f"clinical_wilcoxon_{split}.csv"
+        clin_sum_df.to_csv(clin_sum_csv, index=False, encoding="utf-8")
+        clin_wil_df.to_csv(clin_wil_csv, index=False, encoding="utf-8")
+        sheets["Clinical_Summary"] = clin_sum_df
+        sheets["Clinical_Wilcoxon"] = clin_wil_df
+
     xlsx_path = out_root / f"TV2_CNN_vs_Transformer_Tables_{split}.xlsx"
-    xlsx_ok = export_excel_workbook(
-        xlsx_path,
-        {
-            "Overall": overall_df,
-            "Stratified": strat_df,
-            "Efficiency": eff_df,
-            "Paired_Summary": paired_summary_df,
-            "Paired_Per_Image": paired_df,
-            "Benchmark_All": bench_all_df,
-        },
-    )
+    xlsx_ok = export_excel_workbook(xlsx_path, sheets)
 
     # 3. Vẽ biểu đồ 300 DPI
     strat_fig = fig_dir / f"cnn_vs_transformer_stratified_dice_{split}.png"
@@ -1068,6 +1392,13 @@ def run_comparison(
     plot_stratified_bar(overall_df, strat_df, split, len(matched_seeds), strat_fig)
     plot_paired_delta(paired_df, split, len(matched_seeds), paired_fig)
     tradeoff_ok = plot_tradeoff_scatter(eff_df, split, tradeoff_fig)
+
+    if clin_enabled and clin_sum_df is not None and clin_paired_df is not None:
+        hd95_fig_cand = fig_dir / f"fig_dice_vs_hd95_delta_{split}.png"
+        if plot_dice_vs_hd95_delta(clin_paired_df, split, len(matched_seeds), hd95_fig_cand):
+            hd95_fig = hd95_fig_cand
+        pr_fig = fig_dir / f"fig_precision_recall_by_size_{split}.png"
+        plot_precision_recall_by_size(clin_sum_df, split, len(matched_seeds), pr_fig)
 
     # 4. Tạo báo cáo Markdown cho Google Doc Mục II.2
     report_md = out_root / f"report_tv2_section2_{split}.md"
@@ -1082,6 +1413,8 @@ def run_comparison(
         bench_meta=bench_meta,
         out_path=report_md,
         model_variants=variants,
+        clinical_summary_df=clin_sum_df,
+        clinical_wilcoxon_df=clin_wil_df,
     )
 
     print("=" * 80)
@@ -1101,6 +1434,11 @@ def run_comparison(
     else:
         print("[Lưu ý] Chưa có dữ liệu latency nên chưa vẽ biểu đồ trade-off Dice–Latency.")
 
+    if clin_sum_csv is not None:
+        print(f"[OK] Clinical CSV   : {clin_sum_csv}")
+    if clin_wil_csv is not None:
+        print(f"[OK] Wilcoxon CSV   : {clin_wil_csv}")
+
     return {
         "matched_seeds": list(matched_seeds),
         "sources": sources,
@@ -1109,10 +1447,14 @@ def run_comparison(
         "paired_csv": str(paired_csv),
         "paired_summary_csv": str(paired_sum_csv),
         "efficiency_csv": str(eff_csv),
+        "clinical_summary_csv": str(clin_sum_csv) if clin_sum_csv else None,
+        "clinical_wilcoxon_csv": str(clin_wil_csv) if clin_wil_csv else None,
         "xlsx_path": str(xlsx_path) if xlsx_ok else None,
         "stratified_fig": str(strat_fig),
         "paired_fig": str(paired_fig),
         "tradeoff_fig": str(tradeoff_fig) if tradeoff_ok else None,
+        "dice_vs_hd95_fig": str(hd95_fig) if hd95_fig else None,
+        "precision_recall_fig": str(pr_fig) if pr_fig else None,
         "report_md": str(report_md),
     }
 
