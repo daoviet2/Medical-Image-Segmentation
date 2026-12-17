@@ -28,6 +28,8 @@ def make_gt_box(mask: torch.Tensor) -> np.ndarray:
     return np.array([xs.min(), ys.min(), xs.max(), ys.max()], dtype=np.float32)
 
 def save_contact_sheet(records: list[dict], output_path: Path) -> None:
+    if not records:
+        return
     images = [Image.open(record["path"]).convert("RGB") for record in records]
     cell_width = max(image.width for image in images)
     cell_height = max(image.height for image in images)
@@ -59,7 +61,7 @@ def main() -> None:
     parser.add_argument(
         "--category",
         choices=SIZE_CATEGORIES,
-        help="Render only one size category. Useful for slower CPU inference.",
+        help="Filter by polyp size category.",
     )
     args = parser.parse_args()
 
@@ -111,6 +113,10 @@ def main() -> None:
         row["path"] = path
         records.append(row)
         print(f"Saved {path}", flush=True)
+
+    if not records:
+        print("No matching samples found in CSV.")
+        return
 
     suffix = args.category if args.category else "all_sizes"
     contact_sheet = output_dir / f"sam_{args.split}_{suffix}_success_failure_cases.png"

@@ -31,6 +31,17 @@ def main():
             extreme_loss.backward()
             assert torch.isfinite(extreme.grad).all(), name
 
+        batch_targets = torch.cat([target, torch.ones_like(target)], dim=0)
+        batch_logits = torch.cat(
+            [torch.zeros_like(target), torch.full_like(target, 2.0)], dim=0
+        )
+        batch_loss = criterion(batch_logits, batch_targets)
+        expected_batch = 0.5 * (
+            criterion(batch_logits[:1], batch_targets[:1])
+            + criterion(batch_logits[1:], batch_targets[1:])
+        )
+        torch.testing.assert_close(batch_loss, expected_batch)
+
         print(f"{name}: {loss.item():.6f} OK")
 
 if __name__ == "__main__":
