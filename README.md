@@ -168,7 +168,7 @@ def build_focal(loss_params):
 
 @register_loss("tversky")
 def build_tversky(loss_params):
-    return TverskyLoss(alpha=loss_params.get("alpha", 0.7), beta=loss_params.get("beta", 0.3))
+    return TverskyLoss(alpha=loss_params.get("alpha", 0.3), beta=loss_params.get("beta", 0.7))
 ```
 
 Khi chạy, chỉ cần đổi `train.loss: "focal"` trong config YAML mà không cần sửa `trainer.py`.

@@ -20,8 +20,7 @@ SOURCE_PATTERNS = (
     "predictions-*.zip",
 )
 
-def parse_name(path: str) -> tuple[str, str, int] | None:
-
+def parse_name(path: str):
     stem = Path(path).stem.removesuffix("_val_per_image")
     match = re.fullmatch(r"(.+)_s(\d+)_256", stem)
     if not match:
@@ -72,7 +71,6 @@ def load_archives(input_dir: Path) -> pd.DataFrame:
     return result
 
 def make_summary(frame: pd.DataFrame) -> pd.DataFrame:
-
     per_seed = (
         frame.groupby(["model", "loss", "seed"], as_index=False)[["dice", "iou"]]
         .mean()
@@ -123,7 +121,6 @@ def plot_metric_bars(summary: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
-
     mean_per_loss = (
         per_image.groupby(["model", "loss", "id"], as_index=False)["dice"].mean()
     )
@@ -137,16 +134,18 @@ def plot_disagreement(per_image: pd.DataFrame, path: Path) -> pd.DataFrame:
         subset = top_cases[top_cases["model"] == model].sort_values("dice_range_across_losses")
         labels = [item[-9:] for item in subset["id"]]
         axis.barh(labels, subset["dice_range_across_losses"], color="#C55A11")
-        axis.set_title(f"{MODEL_LABELS[model]}: 5 ảnh loss khác nhau nhất")
-        axis.set_xlabel("max Dice − min Dice (trung bình 3 seeds)")
+        axis.set_title(f"{MODEL_LABELS[model]}: Top 5 images by loss disagreement")
+        axis.set_xlabel("max Dice - min Dice (3-seed mean)")
         axis.grid(axis="x", alpha=0.25)
     fig.savefig(path, dpi=220, bbox_inches="tight")
     plt.close(fig)
     return top_cases
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-dir", type=Path, default=Path(r"C:\Users\admin\Downloads"))
+    parser = argparse.ArgumentParser(
+        description="Summarize loss ablation metrics and plots from per-image CSV archives."
+    )
+    parser.add_argument("--input-dir", type=Path, default=Path("outputs/predictions"))
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/week5_loss_ablation"))
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
