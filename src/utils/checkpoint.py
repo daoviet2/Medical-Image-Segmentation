@@ -17,9 +17,7 @@ def save_checkpoint(
     if is_best and best_filepath:
         best_dir = os.path.dirname(os.path.abspath(best_filepath))
         os.makedirs(best_dir, exist_ok=True)
-        tmp_best = f"{best_filepath}.tmp"
-        shutil.copyfile(filepath, tmp_best)
-        os.replace(tmp_best, best_filepath)
+        shutil.copyfile(filepath, best_filepath)
 
     return filepath
 
