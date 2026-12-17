@@ -37,7 +37,6 @@ def load_checkpoint(
     try:
         checkpoint = torch.load(filepath, map_location=device, weights_only=False)
     except TypeError:
-        # Fallback cho các phiên bản PyTorch cũ chưa có tham số weights_only
         checkpoint = torch.load(filepath, map_location=device)
 
     if model is not None:
