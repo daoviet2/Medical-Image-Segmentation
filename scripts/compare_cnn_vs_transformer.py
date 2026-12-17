@@ -1049,12 +1049,19 @@ def plot_precision_recall_by_size(
                 linewidth=0.6,
                 zorder=3,
             )
-            for bar, m in zip(bars, means):
-                ax.text(bar.get_x() + bar.get_width() / 2.0, bar.get_height() + 0.015, f"{m:.3f}", ha="center", va="bottom", fontsize=7.5)
+            for bar, m, sd in zip(bars, means, stds):
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    bar.get_height() + sd + 0.018,
+                    f"{m:.3f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.5,
+                )
 
         ax.set_xticks(x)
         ax.set_xticklabels(cat_titles, fontsize=9.2)
-        ax.set_ylim(0.0, 1.08)
+        ax.set_ylim(0.0, 1.12)
         ax.set_title(title, fontsize=10.5, fontweight="bold")
         ax.grid(axis="y", linestyle="--", alpha=0.35, zorder=0)
         ax.spines["top"].set_visible(False)
