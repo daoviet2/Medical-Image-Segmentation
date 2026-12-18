@@ -113,11 +113,14 @@ Một số kết quả rút ra từ bảng trên và các thực nghiệm phụ:
 
 ## 4. Cài đặt môi trường và chuẩn bị dữ liệu
 
-### 4.1. Môi trường Python
+### 4.1. Tải mã nguồn và cài đặt môi trường Python
 
-Dùng Python 3.10 hoặc 3.11 trong môi trường ảo:
+Clone kho mã nguồn về máy, sau đó tạo môi trường ảo:
 
 ```bash
+git clone https://github.com/daoviet2/Medical-Image-Segmentation.git
+cd Medical-Image-Segmentation
+
 python -m venv venv
 
 # Windows PowerShell:
@@ -157,7 +160,7 @@ Danh sách chia tập cố định 800/100/100 nằm sẵn trong [`splits/`](spl
 
 Mọi mô hình đăng ký trong `MODEL_REGISTRY` (`unet_scratch`, `unet_resnet34`, `segformer_b0`, `segformer_b2`, `segformer_b2_hr_edge`) đều nhận tensor ảnh đã chuẩn hóa ImageNet `[B, 3, 256, 256]` và trả raw logits `[B, 1, 256, 256]`.
 
-Mọi hàm mất mát trong `LOSS_REGISTRY` (`bce_dice`, `dice`, `focal`, `tversky`) nhận `(logits, targets)` và ép về `torch.float32` bên trong để tránh tràn số khi bật AMP `fp16`. Riêng `segformer_b2_hr_edge` được `Trainer` cộng thêm nhánh giám sát biên hình thái học $0.3\,\mathcal{L}_{\text{BCEWithLogits}}(\hat{E}, E_{\text{gt}})$ trong lúc huấn luyện.
+Mọi hàm mất mát trong `LOSS_REGISTRY` (`bce_dice`, `dice`, `focal`, `tversky`) nhận `(logits, targets)` và ép về `torch.float32` bên trong để tránh tràn số khi bật AMP `fp16`. Riêng `segformer_b2_hr_edge` được `Trainer` cộng thêm nhánh giám sát biên hình thái học `0.3 * BCEWithLogits(edge_pred, edge_gt)` trong lúc huấn luyện.
 
 ### 5.2. Thước đo và định dạng kết quả
 
@@ -273,7 +276,7 @@ python scripts/visualize_sam_cases.py \
   --split test
 ```
 
-### 6.5. `ResNet34 -> Box -> SAM ViT-B`
+### 6.5. ResNet34 -> Box -> SAM ViT-B
 
 Thí nghiệm này đo độ sụt giảm khi SAM nhận hộp trích từ mặt nạ dự đoán của U-Net ResNet34 thay cho hộp nhãn thật. Dữ liệu đầu vào bật `return_bbox=False` để cô lập hoàn toàn khỏi GT, dùng chung quy tắc `clean1px` và khóa cấu hình trên Validation trước khi chạy Test:
 
